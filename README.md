@@ -33,7 +33,7 @@ Missing secrets show as SKIP, not FAIL.
 
 1. Create a **public** repo `kairos-terminal` and push this folder.
 2. Settings > Secrets and variables > Actions > New repository secret:
-   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_USER_ID`, `CRYPTOPANIC_TOKEN`, `GEMINI_API_KEY`.
+   `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_USER_ID`, `GEMINI_API_KEY`.
 3. Actions > diagnostics > Run workflow. Binance OK means good to go.
 
 ---

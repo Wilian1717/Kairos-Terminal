@@ -34,12 +34,15 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # ---------------------------------------------------------------- data sources (5)
 BINANCE_API_URL = "https://data-api.binance.vision/api/v3"
 BINANCE_HISTORY_URL = "https://data.binance.vision/data/spot/monthly/klines"
+# CryptoPanic API went paid-only (Dec 2026): optional, skipped when no token
 CRYPTOPANIC_URL = os.getenv("CRYPTOPANIC_URL", "https://cryptopanic.com/api/developer/v2/posts/")
 GOOGLE_NEWS_URL = "https://news.google.com/rss/search"
 MARKET_RSS_FEEDS = {
     "coindesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
     "cointelegraph": "https://cointelegraph.com/rss",
     "decrypt": "https://decrypt.co/feed",
+    "theblock": "https://www.theblock.co/rss.xml",
+    "cryptonews": "https://cryptonews.com/news/feed/",
 }
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/IDR?providers=BI"
 # GitHub Models was retired on 2026-07-30, so the AI text uses the Gemini free tier
