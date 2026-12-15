@@ -6,6 +6,11 @@
 - Owner: Wilian
 - Status: plan agreed, ready to build in milestones
 
+## Changes since v1.0
+
+- 2026-12-15: GitHub Models was retired on 2026-07-30. AI text now uses the Gemini API free tier (`GEMINI_API_KEY` secret, OpenAI-compatible endpoint). `permissions: models: read` is no longer needed.
+- 2026-12-15: `FEE_RATE` set to 0.1% per side (Binance and Bitget spot fee).
+
 ---
 
 ## 0. How to use this file (for Claude Code)

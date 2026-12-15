@@ -29,7 +29,7 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 OWNER_USER_ID = os.getenv("OWNER_USER_ID", "")
 CRYPTOPANIC_TOKEN = os.getenv("CRYPTOPANIC_TOKEN", "")
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # ---------------------------------------------------------------- data sources (5)
 BINANCE_API_URL = "https://data-api.binance.vision/api/v3"
@@ -42,8 +42,10 @@ MARKET_RSS_FEEDS = {
     "decrypt": "https://decrypt.co/feed",
 }
 FX_URL = "https://api.frankfurter.dev/v2/rate/USD/IDR?providers=BI"
-GITHUB_MODELS_URL = "https://models.github.ai/inference/chat/completions"
-AI_MODEL = "openai/gpt-4o-mini"
+# GitHub Models was retired on 2026-07-30, so the AI text uses the Gemini free tier
+# through its OpenAI-compatible endpoint. "-latest" aliases follow Google's current model.
+AI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+AI_MODEL = "gemini-flash-lite-latest"
 MARKET_DATA_PROVIDER = "binance"  # switch here if Binance gets blocked (14)
 
 HTTP_TIMEOUT_S = 20

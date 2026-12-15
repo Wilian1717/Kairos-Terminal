@@ -70,20 +70,17 @@ def check_fx() -> str:
     return f"1 USD = Rp {data['rate']:,.0f} (Bank Indonesia, {data['date']})"
 
 
-def check_github_models() -> str:
-    if not config.GITHUB_TOKEN:
-        raise Skip("GITHUB_TOKEN not set")
+def check_ai() -> str:
+    if not config.GEMINI_API_KEY:
+        raise Skip("GEMINI_API_KEY not set")
     resp = http.post(
-        config.GITHUB_MODELS_URL,
-        json={"model": config.AI_MODEL, "max_tokens": 5,
+        config.AI_URL,
+        json={"model": config.AI_MODEL, "max_tokens": 20,
               "messages": [{"role": "user", "content": "Reply with the word OK."}]},
-        headers={"Authorization": f"Bearer {config.GITHUB_TOKEN}", "Content-Type": "application/json"},
+        headers={"Authorization": f"Bearer {config.GEMINI_API_KEY}"},
         retries=1,
     )
-    if "json" not in resp.headers.get("content-type", ""):
-        # Seen on some networks: a proxy answers instead of GitHub
-        raise RuntimeError(f"non-JSON reply {resp.text[:40]!r}: something on this network is intercepting the request")
-    reply = resp.json()["choices"][0]["message"]["content"].strip()
+    reply = (resp.json()["choices"][0]["message"].get("content") or "").strip()
     return f"{config.AI_MODEL} replied: {reply!r}"
 
 
@@ -104,7 +101,7 @@ CHECKS: list[tuple[str, Callable[[], str], bool]] = [
     ("Google News RSS", check_google_news, False),
     ("Market RSS feeds", check_market_rss, False),
     ("Frankfurter USD/IDR", check_fx, False),
-    ("GitHub Models", check_github_models, False),
+    ("Gemini AI", check_ai, False),
     ("Supabase", check_supabase, False),
 ]
 

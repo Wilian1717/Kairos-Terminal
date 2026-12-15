@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  models: read   # lets GITHUB_TOKEN call GitHub Models
 
 concurrency:
   group: diagnostics
@@ -41,5 +40,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python -m kairos diagnostics
