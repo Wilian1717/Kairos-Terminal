@@ -1,0 +1,86 @@
+"""Market data behind one interface (spec section 5).
+
+The rest of the code only talks to `MarketData`. If Binance gets blocked,
+write another provider class with the same methods and change
+config.MARKET_DATA_PROVIDER. Nothing else needs to change.
+"""
+
+from __future__ import annotations
+
+import io
+import time
+import zipfile
+from abc import ABC, abstractmethod
+
+import pandas as pd
+
+from kairos import config, http
+
+CANDLE_COLUMNS = ["open_time", "open", "high", "low", "close", "volume", "close_time", "quote_volume"]
+
+
+class MarketData(ABC):
+    @abstractmethod
+    def klines(self, symbol: str, interval: str = "1h", limit: int = 1000) -> pd.DataFrame:
+        """Recent CLOSED candles, oldest first. Index = candle open time (UTC)."""
+
+    @abstractmethod
+    def quote_volume_24h(self, symbol: str) -> float:
+        """24h traded volume in USDT, for the big-coins filter."""
+
+    @abstractmethod
+    def history_month(self, symbol: str, interval: str, year: int, month: int) -> pd.DataFrame | None:
+        """All candles of one month, or None if that month doesn't exist."""
+
+
+def _to_utc(ts: pd.Series) -> pd.Series:
+    """Binance spot files from 2025 use microseconds, older ones milliseconds.
+
+    A millisecond timestamp today is ~1.7e12, a microsecond one ~1.7e15,
+    so anything above 1e14 must be microseconds.
+    """
+    ts = ts.astype("int64")
+    ts = ts.where(ts < 10**14, ts // 1000)
+    return pd.to_datetime(ts, unit="ms", utc=True)
+
+
+def _frame(rows: list) -> pd.DataFrame:
+    df = pd.DataFrame([r[:8] for r in rows], columns=CANDLE_COLUMNS)
+    for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
+        df[col] = df[col].astype(float)
+    df["open_time"] = _to_utc(df["open_time"])
+    df["close_time"] = _to_utc(df["close_time"])
+    return df.set_index("open_time").sort_index()
+
+
+class BinanceData(MarketData):
+    def klines(self, symbol: str, interval: str = "1h", limit: int = 1000) -> pd.DataFrame:
+        resp = http.get(f"{config.BINANCE_API_URL}/klines",
+                        params={"symbol": symbol, "interval": interval, "limit": limit})
+        df = _frame(resp.json())
+        # Drop the candle that is still forming: we only ever use closed candles (6.1)
+        now = pd.Timestamp(time.time(), unit="s", tz="UTC")
+        return df[df["close_time"] < now]
+
+    def quote_volume_24h(self, symbol: str) -> float:
+        resp = http.get(f"{config.BINANCE_API_URL}/ticker/24hr", params={"symbol": symbol})
+        return float(resp.json()["quoteVolume"])
+
+    def history_month(self, symbol: str, interval: str, year: int, month: int) -> pd.DataFrame | None:
+        name = f"{symbol}-{interval}-{year}-{month:02d}"
+        url = f"{config.BINANCE_HISTORY_URL}/{symbol}/{interval}/{name}.zip"
+        try:
+            resp = http.get(url)
+        except Exception:
+            return None  # month not published (yet)
+        with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+            raw = zf.read(zf.namelist()[0]).decode()
+        rows = [line.split(",") for line in raw.strip().splitlines()]
+        if rows and not rows[0][0].isdigit():  # some files have a header row
+            rows = rows[1:]
+        return _frame(rows)
+
+
+def get_provider() -> MarketData:
+    providers = {"binance": BinanceData}
+    return providers[config.MARKET_DATA_PROVIDER]()

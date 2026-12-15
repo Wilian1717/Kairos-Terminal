@@ -1,0 +1,45 @@
+name: diagnostics
+
+# Manual run: Actions tab > diagnostics > Run workflow.
+# Checks every data source from GitHub's servers (US), which is where
+# Binance can return HTTP 451. See spec section 14.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  models: read   # lets GITHUB_TOKEN call GitHub Models
+
+concurrency:
+  group: diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/requirements.txt
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Unit tests
+        run: pytest -q
+
+      - name: Check sources
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m kairos diagnostics
