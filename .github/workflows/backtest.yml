@@ -1,0 +1,46 @@
+name: backtest
+
+# Started by the website's Backtest button. Takes a few minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      params:
+        description: 'JSON options, like {"interval": "4h"}'
+        required: false
+        default: "{}"
+      request_id:
+        description: "analysis_requests id (set by the website)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-worker
+      - name: Month key for the history cache
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: worker/cache
+          key: history-${{ steps.month.outputs.month }}
+          restore-keys: history-
+      - name: Backtest
+        working-directory: worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
+          PARAMS: ${{ inputs.params }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: python -m kairos backtest --save-db --params "$PARAMS" --request-id "$REQUEST_ID"

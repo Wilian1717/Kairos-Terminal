@@ -1,0 +1,36 @@
+name: keepalive
+
+# GitHub switches off scheduled workflows in public repos after 60 days
+# without repo activity. Daily check: if the last commit is older than 30
+# days, commit a tiny heartbeat file. Otherwise do nothing (no noise).
+on:
+  schedule:
+    - cron: "37 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit a heartbeat if the repo has been quiet
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ($(date +%s) - last) / 86400 ))
+          echo "last commit was $age_days days ago"
+          if [ "$age_days" -ge 30 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/heartbeat.txt
+            git config user.name "kairos-keepalive"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/heartbeat.txt
+            git commit -m "keepalive: heartbeat"
+            git push
+          fi

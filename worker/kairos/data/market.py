@@ -25,6 +25,10 @@ class MarketData(ABC):
         """Recent CLOSED candles, oldest first. Index = candle open time (UTC)."""
 
     @abstractmethod
+    def klines_since(self, symbol: str, interval: str, start: pd.Timestamp) -> pd.DataFrame:
+        """All CLOSED candles from `start` until now (pages through the API)."""
+
+    @abstractmethod
     def quote_volume_24h(self, symbol: str) -> float:
         """24h traded volume in USDT, for the big-coins filter."""
 
@@ -60,6 +64,27 @@ class BinanceData(MarketData):
         df = _frame(resp.json())
         # Drop the candle that is still forming: we only ever use closed candles (6.1)
         now = pd.Timestamp(time.time(), unit="s", tz="UTC")
+        return df[df["close_time"] < now]
+
+    def klines_since(self, symbol: str, interval: str, start: pd.Timestamp) -> pd.DataFrame:
+        frames = []
+        start_ms = int(start.timestamp() * 1000)
+        now = pd.Timestamp(time.time(), unit="s", tz="UTC")
+        while True:
+            resp = http.get(f"{config.BINANCE_API_URL}/klines",
+                            params={"symbol": symbol, "interval": interval,
+                                    "startTime": start_ms, "limit": 1000})
+            rows = resp.json()
+            if not rows:
+                break
+            frames.append(_frame(rows))
+            if len(rows) < 1000:
+                break
+            start_ms = int(rows[-1][0]) + 1  # next page starts after the last candle
+        if not frames:
+            return _frame([])
+        df = pd.concat(frames)
+        df = df[~df.index.duplicated(keep="last")].sort_index()
         return df[df["close_time"] < now]
 
     def quote_volume_24h(self, symbol: str) -> float:

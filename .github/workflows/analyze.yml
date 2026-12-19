@@ -1,0 +1,44 @@
+name: analyze
+
+# Every 4 hours (UTC, minute 7 to avoid the busy start of the hour), plus the
+# website's Analyze button. Saves reports, opens paper trades on scheduled PUMP calls.
+on:
+  schedule:
+    - cron: "7 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Coin like SOLUSDT (empty = whole watchlist)"
+        required: false
+        default: ""
+      request_id:
+        description: "analysis_requests id (set by the website)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analyze-${{ inputs.symbol || 'watchlist' }}
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-worker
+      - name: Analyze
+        working-directory: worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CRYPTOPANIC_TOKEN: ${{ secrets.CRYPTOPANIC_TOKEN }}
+          # Inputs go through env vars, never straight into the script (no injection)
+          SYMBOL: ${{ inputs.symbol }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: python -m kairos analyze --symbol "$SYMBOL" --request-id "$REQUEST_ID"
