@@ -84,12 +84,13 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
   const wins = Math.round((x.win_rate ?? 0) * closed);
   const bh = x.buy_and_hold?.total_return ?? null;
   const ret = x.total_return ?? 0;
+  const mine = account.kind === "manual";
 
   return (
     <>
       <PageTitle
         title="Results"
-        sub={`How the practice trades of ${account.name} went, since ${dateOnly(account.start_at)}. Pretend money only. Updated ${
+        sub={`${mine ? "How your own practice trades went" : `How the practice trades of ${account.name} went`}, since ${dateOnly(account.start_at)}. Pretend money only. Updated ${
           snap ? dateTime(snap.created_at) : "never"
         }.`}
         action={
@@ -101,7 +102,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
                   href={`/performance?account=${a.id}`}
                   className={`rounded-lg px-3 py-1.5 text-sm ${a.id === account.id ? "bg-raised" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  {a.name}
+                  {a.kind === "manual" ? "My trades" : `Kairos: ${a.name}`}
                 </Link>
               ))}
             </div>
@@ -134,7 +135,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
         <Tile
           label={<Label text="If you just held" term="buyHold" />}
           value={bh != null ? signedPct(bh) : "n/a"}
-          sub={bh != null && enough ? (ret > bh ? "Kairos did better" : "Holding did better") : "Same coins, same dates"}
+          sub={bh != null && enough ? (ret > bh ? (mine ? "You did better" : "Kairos did better") : "Holding did better") : "Same coins, same dates"}
         />
         <Tile
           label={<Label text="Average result" term="avgResult" />}
@@ -147,11 +148,13 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
         />
         <Tile label={<Label text="Losses in a row" term="streak" />} value={x.longest_losing_streak ?? 0} sub="the most so far" />
         <Tile label={<Label text="Biggest drop" term="biggestDrop" />} value={x.max_drawdown ? `-${pct(x.max_drawdown)}` : "0%"} sub="from the highest point" />
-        <Tile
-          label={<Label text="DUMP warnings right" term="dumpRight" />}
-          value={x.dump_accuracy != null ? pct(x.dump_accuracy, 0) : "n/a"}
-          sub={`${x.dump_warnings ?? 0} warnings checked`}
-        />
+        {!mine && (
+          <Tile
+            label={<Label text="DUMP warnings right" term="dumpRight" />}
+            value={x.dump_accuracy != null ? pct(x.dump_accuracy, 0) : "n/a"}
+            sub={`${x.dump_warnings ?? 0} warnings checked`}
+          />
+        )}
         <Tile
           label={<Label text="Targets reached" term="target" />}
           value={
@@ -202,8 +205,17 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
       <Panel title="All practice trades" className="mt-4">
         {trades.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No practice trades yet. Kairos opens one by itself when a scheduled check says PUMP. Most checks say SKIP, so this can
-            take a while.
+            {mine ? (
+              <>
+                No trades yet.{" "}
+                <Link href="/paper/new" className="text-gold hover:underline">
+                  Make your first one
+                </Link>
+                .
+              </>
+            ) : (
+              "No practice trades yet. Kairos opens one by itself when a scheduled check says PUMP. Most checks say SKIP, so this can take a while."
+            )}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -212,7 +224,7 @@ export default async function PerformancePage({ searchParams }: PageProps<"/perf
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-normal">Bought</th>
                   <th className="pb-2 font-normal">Coin</th>
-                  <th className="pb-2 text-right font-normal">Confidence</th>
+                  <th className="pb-2 text-right font-normal">{mine ? "Kairos's confidence" : "Confidence"}</th>
                   <th className="pb-2 text-right font-normal">Result</th>
                   <th className="pb-2 text-right font-normal">Profit</th>
                   <th className="pb-2 text-right font-normal">How it ended</th>

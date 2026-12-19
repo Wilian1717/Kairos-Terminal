@@ -6,6 +6,26 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_PER_HOUR = 10;
 
+/** Start a GitHub Actions workflow on main. Returns the GitHub status code, or
+ *  null when the server has no token (then the hourly run picks the work up). */
+export async function dispatchWorkflow(workflow: string, inputs?: Record<string, string>): Promise<number | null> {
+  const token = process.env.GITHUB_DISPATCH_TOKEN;
+  const repo = process.env.GITHUB_REPO;
+  if (!token || !repo) return null;
+  const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(inputs ? { ref: "main", inputs } : { ref: "main" }),
+    cache: "no-store",
+  });
+  return res.status;
+}
+
 /** Shared logic of POST /api/analyze and /api/backtest (spec 13.4):
  *  login check, rate limit, request row, then GitHub workflow_dispatch. */
 export async function dispatchRequest(opts: {
@@ -44,23 +64,13 @@ export async function dispatchRequest(opts: {
     .single();
   if (error || !row) return NextResponse.json({ error: "Could not create the request" }, { status: 500 });
 
-  const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${opts.workflow}/dispatches`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ ref: "main", inputs: { ...opts.inputs, request_id: row.id } }),
-    cache: "no-store",
-  });
-  if (!res.ok) {
+  const status = await dispatchWorkflow(opts.workflow, { ...opts.inputs, request_id: row.id });
+  if (status == null || status < 200 || status >= 300) {
     await supabase
       .from("analysis_requests")
-      .update({ status: "error", error: `GitHub said ${res.status}`, finished_at: new Date().toISOString() })
+      .update({ status: "error", error: `GitHub said ${status}`, finished_at: new Date().toISOString() })
       .eq("id", row.id);
-    return NextResponse.json({ error: `Could not start the worker (GitHub ${res.status})` }, { status: 502 });
+    return NextResponse.json({ error: `Could not start the worker (GitHub ${status})` }, { status: 502 });
   }
   return NextResponse.json({ id: row.id }, { status: 202 });
 }

@@ -105,6 +105,22 @@ export default function GuidePage() {
         </p>
       </Panel>
 
+      <Panel title="Trading by yourself">
+        <Steps
+          items={[
+            <>
+              On the <Link href="/paper" className="text-gold hover:underline">Practice</Link> page, start your own practice
+              account. It is separate from Kairos&apos;s.
+            </>,
+            "On any coin's report, press \"Trade it myself\". When Kairos says PUMP, its stop loss and targets are filled in for you. Change them if you like.",
+            "Pick how much pretend money to put in. The page shows how much you would lose if the stop loss is hit. Most traders keep that to 1% or 2% of their money.",
+            "You buy at the price of the moment you press the button. Every hour Kairos checks your stop loss and targets, with the same rules and fees as its own trades.",
+            "Your trades have no time limit. Press \"Sell now\" whenever you want out.",
+            "The Practice page shows you vs Kairos. After 30 finished trades each, you can start to see who does better.",
+          ]}
+        />
+      </Panel>
+
       <Panel title="Before using real money">
         <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
           <li>

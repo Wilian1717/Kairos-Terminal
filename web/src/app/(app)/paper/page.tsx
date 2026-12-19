@@ -1,13 +1,18 @@
+import Link from "next/link";
+
 import AccountForm from "@/components/account-form";
 import EquityLoader from "@/components/chart/equity-loader";
 import { Hint } from "@/components/hint";
 import { PageTitle, Panel, Tile } from "@/components/panel";
+import MyAccountForm from "@/components/my-account-form";
 import RequestButton from "@/components/request-button";
-import { getAccounts, getBacktests, getModelVersions, getMoney } from "@/lib/data";
-import { coin, dateOnly, dateTime, money, pct, riskX, signedPct } from "@/lib/format";
+import SellButton from "@/components/sell-button";
+import { buttonVariants } from "@/components/ui/button";
+import { getAccounts, getBacktests, getModelVersions, getMoney, getOpenTrades, getPerformance, kairosMain, myAccount } from "@/lib/data";
+import { coin, dateOnly, dateTime, money, pct, price, riskX, signedPct } from "@/lib/format";
 import type { TermKey } from "@/lib/glossary";
 import { isFuture } from "@/lib/time";
-import type { BacktestRun } from "@/lib/types";
+import type { Account, BacktestRun, Currency, Metrics, Trade } from "@/lib/types";
 
 import { toggleAccount } from "../actions";
 
@@ -162,10 +167,128 @@ function BacktestResults({ run, startUsd, currency, rate }: { run: BacktestRun; 
   );
 }
 
+function MyPractice({ acc, open, currency, rate }: { acc: Account; open: Trade[]; currency: Currency; rate: number }) {
+  const value = acc.start_balance_usd * acc.equity_multiplier;
+  const ret = acc.equity_multiplier - 1;
+  const free = Math.max(0, 1 - open.reduce((s, t) => s + t.size_pct, 0)) * value;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+        <div className="flex flex-col">
+          <span className="num text-2xl font-medium">{money(value, currency, rate)}</span>
+          <span className="text-xs text-muted-foreground">
+            started with <span className="num">{money(acc.start_balance_usd, currency, rate)}</span> on {dateOnly(acc.start_at)}
+          </span>
+        </div>
+        <span className={`num text-sm ${ret > 0 ? "text-up" : ret < 0 ? "text-down" : "text-muted-foreground"}`}>{signedPct(ret)}</span>
+        <span className="text-xs text-muted-foreground">
+          <span className="num">{money(free, currency, rate)}</span> free to use
+        </span>
+      </div>
+      {open.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No open trades. Press &quot;New trade&quot;, or &quot;Trade it myself&quot; on any coin&apos;s report.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="num w-full min-w-[620px] text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="pb-2 font-normal">Coin</th>
+                <th className="pb-2 font-normal">Bought</th>
+                <th className="pb-2 text-right font-normal">Buy price</th>
+                <th className="pb-2 text-right font-normal">Stop loss</th>
+                <th className="pb-2 text-right font-normal">Targets reached</th>
+                <th className="pb-2 text-right font-normal">
+                  <span className="inline-flex items-center">
+                    Sell <Hint term="sellNow" />
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="[&_td]:py-2">
+              {open.map((t) => (
+                <tr key={t.id} className="border-t border-border">
+                  <td className="font-sans">
+                    <Link href={`/trades/${t.id}`} className="hover:text-gold">
+                      {coin(t.symbol)}
+                    </Link>
+                  </td>
+                  <td className="text-muted-foreground">{dateTime(t.opened_at)}</td>
+                  <td className="text-right">{price(t.entry, currency, rate)}</td>
+                  <td className="text-right">{price(t.stop, currency, rate)}</td>
+                  <td className="text-right">
+                    {t.tp_hits.slice(0, t.tps.length).filter(Boolean).length} of {t.tps.length}
+                  </td>
+                  <td>
+                    <div className="flex justify-end">
+                      <SellButton id={t.id} requested={!!t.close_requested_at} />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Link href={`/performance?account=${acc.id}`} className="self-start text-xs text-gold hover:underline">
+        All my results
+      </Link>
+    </div>
+  );
+}
+
+function VersusRow({ label, you, kairos }: { label: string; you: string; kairos: string }) {
+  return (
+    <tr className="border-t border-border">
+      <td className="font-sans text-muted-foreground">{label}</td>
+      <td className="text-right">{you}</td>
+      <td className="text-right">{kairos}</td>
+    </tr>
+  );
+}
+
+function Versus({ you, kairos }: { you: Metrics; kairos: Metrics }) {
+  const n = (x: Metrics) => x.trades ?? 0;
+  return (
+    <div className="flex flex-col gap-3">
+      <table className="num w-full max-w-lg text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            <th className="pb-2 font-normal" />
+            <th className="pb-2 text-right font-normal">You</th>
+            <th className="pb-2 text-right font-normal">Kairos</th>
+          </tr>
+        </thead>
+        <tbody className="[&_td]:py-1.5">
+          <VersusRow label="Finished trades" you={String(n(you))} kairos={String(n(kairos))} />
+          <VersusRow
+            label="Made money"
+            you={n(you) ? pct(you.win_rate, 0) : "n/a"}
+            kairos={n(kairos) ? pct(kairos.win_rate, 0) : "n/a"}
+          />
+          <VersusRow label="Average result" you={n(you) ? riskX(you.expectancy_r) : "n/a"} kairos={n(kairos) ? riskX(kairos.expectancy_r) : "n/a"} />
+          <VersusRow label="Total profit or loss" you={signedPct(you.total_return ?? 0)} kairos={signedPct(kairos.total_return ?? 0)} />
+        </tbody>
+      </table>
+      <p className="text-xs text-muted-foreground">
+        Wait for at least 30 finished trades each before deciding who is better. Before that, it is mostly luck.
+      </p>
+    </div>
+  );
+}
+
 export default async function PaperPage() {
   const [accounts, m, backtests, models] = await Promise.all([getAccounts(), getMoney(), getBacktests(6), getModelVersions()]);
-  const main = accounts[0];
+  const main = kairosMain(accounts);
+  const mine = myAccount(accounts);
+  const kairosAccounts = accounts.filter((a) => a.kind !== "manual");
   const latest = backtests[0] ?? null;
+  const [myOpen, mySnap, mainSnap] = await Promise.all([
+    mine ? getOpenTrades(mine.id) : Promise.resolve([]),
+    mine ? getPerformance(mine.id) : Promise.resolve(null),
+    main ? getPerformance(main.id) : Promise.resolve(null),
+  ]);
 
   return (
     <>
@@ -173,14 +296,44 @@ export default async function PaperPage() {
         title="Practice trading"
         sub={
           <span className="inline-flex items-center">
-            Pretend money only. Kairos buys and sells by itself and never touches real money.
+            Pretend money only. Trade by yourself, and watch Kairos trade by itself. Nothing here touches real money.
             <Hint term="practice" />
           </span>
         }
       />
 
+      <Panel
+        title={<Label text="My practice trades" term="myPractice" />}
+        action={
+          mine && (
+            <Link href="/paper/new" className={buttonVariants({ size: "lg" })}>
+              New trade
+            </Link>
+          )
+        }
+      >
+        {mine ? (
+          <MyPractice acc={mine} open={myOpen} currency={m.currency} rate={m.rate} />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Practice trading by yourself. Pick a coin, use Kairos&apos;s stop loss and targets or set your own, and see how you
+              do. Your results stay separate from Kairos&apos;s, so you can compare.
+            </p>
+            <MyAccountForm currency={m.currency} />
+          </div>
+        )}
+      </Panel>
+
+      {mine && main && (
+        <Panel title="You vs Kairos" className="mt-4">
+          <Versus you={mySnap?.metrics ?? { trades: 0 }} kairos={mainSnap?.metrics ?? { trades: 0 }} />
+        </Panel>
+      )}
+
+      <h2 className="mt-8 mb-3 text-sm font-medium text-muted-foreground">Kairos&apos;s practice accounts</h2>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {accounts.map((a) => {
+        {kairosAccounts.map((a) => {
           const value = a.start_balance_usd * a.equity_multiplier;
           const ret = a.equity_multiplier - 1;
           const cooling = isFuture(a.paused_until);
@@ -225,12 +378,12 @@ export default async function PaperPage() {
             </div>
           );
         })}
-        {accounts.length === 0 && (
+        {kairosAccounts.length === 0 && (
           <p className="text-sm text-muted-foreground">No practice account yet. Kairos makes one called Main on its next run.</p>
         )}
       </div>
 
-      <Panel title="Add a practice account" className="mt-4">
+      <Panel title="Add another account for Kairos" className="mt-4">
         <AccountForm currency={m.currency} />
         <p className="mt-3 text-xs text-muted-foreground">
           Try a different amount or risk. Every account follows the same calls, starting from the next PUMP.

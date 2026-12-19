@@ -4,8 +4,9 @@
 
 A personal crypto analyst dashboard. It makes PUMP / DUMP / SKIP calls, draws
 entry, stop and take-profit levels, explains them in plain English, and
-paper-trades its own calls with fake money. It never touches real money: there
-are no exchange keys, no orders and no withdrawals anywhere in the code.
+paper-trades its own calls with fake money. You can also paper-trade by hand
+next to it ("Trade it myself") and compare you vs Kairos. It never touches real
+money: there are no exchange keys, no orders and no withdrawals anywhere in the code.
 
 Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 
@@ -22,6 +23,7 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | 6. Analyze and Backtest buttons | done (needs the dispatch token, see below) |
 | 7. Paper accounts, performance page, trade "why" | done |
 | 8. Weekly retrain, model versions, edge banner | done |
+| Extra: trade it myself (manual practice account, Sell now, you vs Kairos) | done |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.

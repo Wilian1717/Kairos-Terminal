@@ -29,6 +29,10 @@ class MarketData(ABC):
         """All CLOSED candles from `start` until now (pages through the API)."""
 
     @abstractmethod
+    def price_at(self, symbol: str, when: pd.Timestamp) -> float | None:
+        """Price at one moment: the open of the 1-minute candle that holds `when`."""
+
+    @abstractmethod
     def quote_volume_24h(self, symbol: str) -> float:
         """24h traded volume in USDT, for the big-coins filter."""
 
@@ -86,6 +90,13 @@ class BinanceData(MarketData):
         df = pd.concat(frames)
         df = df[~df.index.duplicated(keep="last")].sort_index()
         return df[df["close_time"] < now]
+
+    def price_at(self, symbol: str, when: pd.Timestamp) -> float | None:
+        # Used for "Sell now": ask for just the one minute when the button was pressed
+        start_ms = int(when.floor("min").timestamp() * 1000)
+        rows = http.get(f"{config.BINANCE_API_URL}/klines",
+                        params={"symbol": symbol, "interval": "1m", "startTime": start_ms, "limit": 1}).json()
+        return float(rows[0][1]) if rows else None
 
     def quote_volume_24h(self, symbol: str) -> float:
         resp = http.get(f"{config.BINANCE_API_URL}/ticker/24hr", params={"symbol": symbol})

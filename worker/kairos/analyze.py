@@ -37,11 +37,15 @@ def ensure_settings(db: DB) -> dict:
 
 
 def ensure_accounts(db: DB, settings: dict) -> list[dict]:
+    """All accounts. Makes Kairos's "Main" account if it has none yet.
+
+    kind 'auto' = Kairos trades it. kind 'manual' = you trade it by hand.
+    """
     rows = db.select("paper_accounts", order="created_at.asc")
-    if rows:
+    if any(r.get("kind", "auto") == "auto" for r in rows):
         return rows
-    return db.insert("paper_accounts", {"name": "Main", "start_balance_usd": config.DEFAULT_START_BALANCE_USD,
-                                        "risk_pct": settings.get("risk_pct", config.RISK_PCT)})
+    return rows + db.insert("paper_accounts", {"name": "Main", "start_balance_usd": config.DEFAULT_START_BALANCE_USD,
+                                               "risk_pct": settings.get("risk_pct", config.RISK_PCT)})
 
 
 def load_active_model(db: DB) -> tuple[KairosModel | None, dict | None]:
@@ -62,6 +66,8 @@ def open_paper_trades(db: DB, report_row: dict, rep: dict, feats_row: pd.Series,
     big_news = any((ai_news.get(n["id"], {}).get("importance") or 0) >= 4 for n in news)
     opened = 0
     for acc in accounts:
+        if acc.get("kind") == "manual":
+            continue  # your own account: only you open trades there
         if acc["status"] != "active" or safety.is_paused(acc.get("paused_until")):
             continue
         open_trades = db.select("paper_trades", {"account_id": f"eq.{acc['id']}", "status": "eq.open"})
@@ -108,7 +114,7 @@ def analyze_symbol(db: DB, symbol: str, model: KairosModel | None, model_row: di
     rep = build_report(symbol, interval, candles, feats, proba, hit_table, volume,
                        settings.get("risk_pct", config.RISK_PCT))
 
-    main = accounts[0] if accounts else None
+    main = next((a for a in accounts if a.get("kind", "auto") == "auto"), None)
     rep["paused"] = bool(main and safety.is_paused(main.get("paused_until")))
 
     news = fetch_news(symbol)

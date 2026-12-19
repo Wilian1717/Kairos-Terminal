@@ -109,6 +109,14 @@ export const GLOSSARY = {
     word: "Situation",
     text: "Bounce: the price was near a floor (support). Breakout: the price just went above its recent high. Other: neither.",
   },
+  myPractice: {
+    word: "Your own practice",
+    text: "Pretend money that only you trade. You pick the coin, the stop loss and the targets. Kairos never trades here, and your results are kept apart from Kairos's, so you can compare.",
+  },
+  sellNow: {
+    word: "Sell now",
+    text: "Sells everything you still hold at the price of the moment you press it. The worker records it within a few minutes.",
+  },
   fees: {
     word: "Fees",
     text: "Every buy and sell pays the exchange a 0.1% fee, and the price you get is usually a little worse than the screen price. All results include both.",
@@ -132,6 +140,7 @@ export const PLAIN: Record<string, string> = {
   breakeven: "sold at buy price",
   tp5: "all targets",
   time: "3-day limit",
+  manual: "you sold",
   "big news": "big news",
   "no big news": "no big news",
 };

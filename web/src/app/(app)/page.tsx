@@ -18,6 +18,7 @@ import {
   getReportHistory,
   getSettings,
   getTradesForSymbol,
+  kairosMain,
 } from "@/lib/data";
 import { isFuture } from "@/lib/time";
 
@@ -42,7 +43,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   ]);
   const latest = reports.find((r) => r.symbol === selected) ?? null;
   const news = latest ? await getNews(latest.id) : [];
-  const main = accounts[0];
+  const main = kairosMain(accounts);
   const pausedUntil = main && isFuture(main.paused_until) ? main.paused_until : null;
   const rows = watchlist.map((s) => {
     const r = reports.find((x) => x.symbol === s);

@@ -21,7 +21,7 @@ HOUR = pd.Timedelta(hours=1)
 class TradeResult:
     status: str                       # 'open' or 'closed'
     fills: list = field(default_factory=list)
-    exit_reason: str | None = None    # 'stop', 'breakeven', 'tp5', 'time'
+    exit_reason: str | None = None    # 'stop', 'breakeven', 'tp5' (every target), 'time', 'manual'
     closed_at: pd.Timestamp | None = None
     tp_hits: list = field(default_factory=lambda: [False] * 5)
     r_multiple: float | None = None   # profit in units of R (entry - stop), after costs
@@ -32,23 +32,34 @@ class TradeResult:
 def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list[float],
                    candles_1h: pd.DataFrame, fee_rate: float = config.FEE_RATE,
                    slippage: float = config.SLIPPAGE,
-                   fractions: list[float] = config.TP_EXIT_FRACTIONS,
-                   time_stop_hours: int = config.TIME_STOP_HOURS) -> TradeResult:
+                   fractions: list[float] | None = None,
+                   time_stop_hours: int | None = config.TIME_STOP_HOURS,
+                   close_at: pd.Timestamp | None = None,
+                   close_price: float | None = None) -> TradeResult:
     """Replay one long trade on closed 1h candles that start at or after `opened_at`.
 
     Rules (spec 8): sell 30/25/20/15/10% at TP1..TP5, move the stop to the
     entry after TP1, close the rest at the stop or after 72 hours. If one
     candle touches both the stop and a TP, the stop counts first. Every fill
     pays the fee and loses the slippage.
+
+    Your own practice trades use the same rules, with three options:
+    - fewer targets (1 to 5) and your own split of how much to sell at each
+    - time_stop_hours=None: no time limit
+    - close_at/close_price: you pressed "Sell now" at close_at, so whatever is
+      still held is sold at close_price (candles after that moment are ignored)
     """
+    if fractions is None:
+        fractions = config.TP_EXIT_FRACTIONS if len(tps) == len(config.TP_EXIT_FRACTIONS) \
+            else [1 / len(tps)] * len(tps)   # fewer targets: sell an equal share at each
     entry_fill = entry * (1 + slippage)            # we buy a bit higher than planned
     cost = entry_fill * (1 + fee_rate)             # money spent per coin, fee included
-    res = TradeResult(status="open")
+    res = TradeResult(status="open", tp_hits=[False] * len(tps))
     res.fills.append({"time": opened_at.isoformat(), "kind": "entry", "price": entry_fill,
                       "frac": 1.0, "fee": entry_fill * fee_rate})
     proceeds = 0.0                                  # money received per coin bought
     cur_stop = stop
-    deadline = opened_at + pd.Timedelta(hours=time_stop_hours)
+    deadline = None if time_stop_hours is None else opened_at + pd.Timedelta(hours=time_stop_hours)
 
     def sell(t, kind, price, frac):
         nonlocal proceeds
@@ -63,6 +74,8 @@ def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list
         res.remaining = max(0.0, res.remaining)
 
     bars = candles_1h[candles_1h.index >= opened_at]
+    if close_at is not None:
+        bars = bars[bars.index + HOUR <= close_at]   # only candles that finished before "Sell now"
     for t, o, h, lo, c in zip(bars.index, bars["open"], bars["high"], bars["low"], bars["close"]):
         bar_end = t + HOUR
         # 1) Stop first (conservative). If the candle opened below the stop, we get the open.
@@ -88,10 +101,15 @@ def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list
             close(bar_end, "breakeven")
             break
         # 3) Time stop
-        if bar_end >= deadline:
+        if deadline is not None and bar_end >= deadline:
             sell(bar_end, "time", c, res.remaining)
             close(bar_end, "time")
             break
+
+    # 4) "Sell now": sell whatever is left at the price of that moment
+    if res.status == "open" and close_at is not None and close_price is not None:
+        sell(close_at, "manual", close_price, res.remaining)
+        close(close_at, "manual")
 
     if res.status == "closed":
         res.r_multiple = (proceeds - cost) / (entry - stop)

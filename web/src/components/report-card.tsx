@@ -1,6 +1,9 @@
+import Link from "next/link";
+
 import { CALL_MEANING, CallBadge } from "@/components/call-badge";
 import { CoolingDownBanner, LowLiquidityBanner, NoEdgeBanner } from "@/components/banners";
 import { Hint } from "@/components/hint";
+import { buttonVariants } from "@/components/ui/button";
 import { coin, dateTime, money, pct, price, timeAgo } from "@/lib/format";
 import type { Currency, NewsItem, Report } from "@/lib/types";
 
@@ -171,6 +174,17 @@ export function ReportCard({
             Warning only: the price may fall. Kairos never bets on prices falling. It&apos;s a hint to wait before buying, or to
             be careful with coins you already own.
           </p>
+        )}
+
+        {!r.low_liquidity && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href={`/paper/new?s=${r.symbol}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              Trade it myself
+            </Link>
+            <span className="text-xs text-muted-foreground">
+              {pump ? "Practice this plan with pretend money, or change it." : "Practice your own idea with pretend money."}
+            </span>
+          </div>
         )}
 
         {/* The words, written by the AI from the numbers above */}

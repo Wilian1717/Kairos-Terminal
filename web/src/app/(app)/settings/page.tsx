@@ -1,13 +1,13 @@
 import { PageTitle, Panel } from "@/components/panel";
 import SettingsForm from "@/components/settings-form";
-import { getAccounts, getMoney, getSettings } from "@/lib/data";
+import { getAccounts, getMoney, getSettings, kairosMain } from "@/lib/data";
 import { dateOnly } from "@/lib/format";
 
 export const metadata = { title: "Settings · Kairos" };
 
 export default async function SettingsPage() {
   const [settings, accounts, m] = await Promise.all([getSettings(), getAccounts(), getMoney()]);
-  const main = accounts[0] ?? null;
+  const main = kairosMain(accounts) ?? null;
   const startBalance = main
     ? m.currency === "IDR"
       ? String(Math.round(main.start_balance_usd * m.rate))

@@ -67,7 +67,6 @@ def trade_metrics(trades: list[dict]) -> dict:
     curve = equity_curve(closed)
     eq = [p["equity"] for p in curve]
     ci = bootstrap_ci(rs)
-    tp_hits = np.array([t["tp_hits"] for t in closed], dtype=float)
     return {
         "trades": n,
         "win_rate": len(wins) / n,
@@ -79,10 +78,23 @@ def trade_metrics(trades: list[dict]) -> dict:
         "total_return": eq[-1] - 1,
         "max_drawdown": max_drawdown(eq),
         "longest_losing_streak": longest_losing_streak(rs),
-        "tp_hit_rates": tp_hits.mean(axis=0).tolist(),
+        "tp_hit_rates": tp_hit_rates([t["tp_hits"] for t in closed]),
         "avg_size_pct": float(np.mean([t["size_frac"] for t in closed])),
         "exit_reasons": {k: int(v) for k, v in pd.Series([t["exit_reason"] for t in closed]).value_counts().items()},
     }
+
+
+def tp_hit_rates(hits: list[list[bool]]) -> list[float | None]:
+    """Share of trades that reached each target.
+
+    Your own trades can have fewer than 5 targets, so a trade only counts for
+    the targets it had. None = no trade had that target.
+    """
+    out = []
+    for i in range(max((len(h) for h in hits), default=0)):
+        had = [h[i] for h in hits if len(h) > i]
+        out.append(sum(had) / len(had) if had else None)
+    return out
 
 
 def bucket_label(conf: float | None, edges: list[float] = config.CONF_BUCKETS) -> str | None:
@@ -150,9 +162,9 @@ def patterns(trades: list[dict]) -> dict:
 
     return {
         "by_coin": _group_stats(closed, lambda t: t["symbol"]),
-        "by_btc_mood": _group_stats(closed, lambda t: t.get("btc_mood", "sideways")),
+        "by_btc_mood": _group_stats(closed, lambda t: t.get("btc_mood") or "sideways"),
         "by_confidence": _group_stats(closed, lambda t: bucket_label(t.get("confidence")) or "other"),
-        "by_setup": _group_stats(closed, lambda t: t.get("setup", "other")),
+        "by_setup": _group_stats(closed, lambda t: t.get("setup") or "other"),
         "by_news": _group_stats(closed, lambda t: "big news" if t.get("big_news") else "no big news"),
         "by_time_of_day": _group_stats(closed, tod),
     }

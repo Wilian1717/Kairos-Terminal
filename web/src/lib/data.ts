@@ -93,6 +93,27 @@ export const getAccounts = cache(async (): Promise<Account[]> => {
   return (data as Account[] | null) ?? [];
 });
 
+/** Kairos's first account ("Main"): the one its calls and safety rules follow. */
+export function kairosMain(accounts: Account[]): Account | undefined {
+  return accounts.find((a) => a.kind !== "manual");
+}
+
+/** Your own practice account, where only you open trades. */
+export function myAccount(accounts: Account[]): Account | undefined {
+  return accounts.find((a) => a.kind === "manual");
+}
+
+export const getOpenTrades = cache(async (accountId: string): Promise<Trade[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("paper_trades")
+    .select("*")
+    .eq("account_id", accountId)
+    .eq("status", "open")
+    .order("opened_at", { ascending: false });
+  return (data as Trade[] | null) ?? [];
+});
+
 export const getPerformance = cache(async (accountId: string): Promise<PerformanceSnapshot | null> => {
   const supabase = await createClient();
   const { data } = await supabase
@@ -116,12 +137,14 @@ export const getTrades = cache(async (accountId: string, limit = 100): Promise<T
   return (data as Trade[] | null) ?? [];
 });
 
+/** Kairos's own trades on one coin (your trades are left out). */
 export const getTradesForSymbol = cache(async (symbol: string): Promise<Trade[]> => {
   const supabase = await createClient();
   const { data } = await supabase
     .from("paper_trades")
     .select("*")
     .eq("symbol", symbol)
+    .eq("source", "kairos")
     .order("opened_at", { ascending: false })
     .limit(200);
   return (data as Trade[] | null) ?? [];
@@ -213,7 +236,6 @@ export const getMonthlySummaries = cache(async (accountId: string) => {
 
 /** Main paper account value, for the top bar chip and position sizes. */
 export async function getMainBalanceUsd(): Promise<number> {
-  const accounts = await getAccounts();
-  const main = accounts[0];
+  const main = kairosMain(await getAccounts());
   return main ? main.start_balance_usd * main.equity_multiplier : 1000;
 }

@@ -17,6 +17,7 @@ import {
   getNews,
   getReportHistory,
   getTradesForSymbol,
+  kairosMain,
 } from "@/lib/data";
 import { coin, dateTime, pct, price, riskX } from "@/lib/format";
 import { isFuture } from "@/lib/time";
@@ -70,7 +71,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
   ]);
   const latest = history[0] ?? null;
   const news = latest ? await getNews(latest.id) : [];
-  const main = accounts[0];
+  const main = kairosMain(accounts);
   const pausedUntil = main && isFuture(main.paused_until) ? main.paused_until : null;
   const tradeByReport = new Map(trades.filter((t) => t.report_id).map((t) => [t.report_id as string, t]));
   const dumpByReport = new Map(dumps.map((d) => [d.report_id, d.success]));

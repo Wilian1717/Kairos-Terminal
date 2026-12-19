@@ -67,6 +67,8 @@ export interface Settings {
 export interface Account {
   id: string;
   name: string;
+  /** auto: Kairos trades it by itself. manual: you trade it by hand. */
+  kind: "auto" | "manual";
   start_balance_usd: number;
   risk_pct: number;
   start_at: string;
@@ -98,7 +100,7 @@ export interface Trade {
   fills: Fill[];
   tp_hits: boolean[];
   closed_at: string | null;
-  exit_reason: "stop" | "breakeven" | "tp5" | "time" | null;
+  exit_reason: "stop" | "breakeven" | "tp5" | "time" | "manual" | null;
   r_multiple: number | null;
   pnl_pct: number | null;
   setup: string | null;
@@ -106,6 +108,13 @@ export interface Trade {
   big_news: boolean;
   cause_tags: string[] | null;
   why_text: string | null;
+  /** kairos: opened by Kairos. manual: opened by you. */
+  source: "kairos" | "manual";
+  tp_fracs: number[] | null;
+  /** null = no time limit (your own trades) */
+  time_limit_hours: number | null;
+  /** when you pressed "Sell now" */
+  close_requested_at: string | null;
 }
 
 export interface Snapshot {
@@ -132,7 +141,7 @@ export interface Metrics {
   total_return?: number;
   max_drawdown?: number;
   longest_losing_streak?: number;
-  tp_hit_rates?: number[];
+  tp_hit_rates?: (number | null)[];
   avg_size_pct?: number;
   exit_reasons?: Record<string, number>;
   enough_data?: boolean;

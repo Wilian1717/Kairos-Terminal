@@ -10,3 +10,8 @@ export function isFuture(iso: string | null | undefined): boolean {
 export function chartEndAfter(iso: string, hours = 24): number {
   return Math.floor(Math.min(Date.now(), new Date(iso).getTime() + hours * 3600e3) / 1000);
 }
+
+/** Hours since a time (0 if missing or in the future). */
+export function hoursSince(iso: string | null | undefined): number {
+  return iso ? Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600e3) : 0;
+}

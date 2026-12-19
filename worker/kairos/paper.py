@@ -65,7 +65,15 @@ def update_trades(db: DB, btc_1h: pd.DataFrame) -> dict:
             first = min(ts(t["opened_at"]) for t in trades if t["symbol"] == sym)
             candle_cache[sym] = provider.klines_since(sym, "1h", first)
         candles = candle_cache[sym]
-        res = simulate_trade(opened, tr["entry"], tr["stop"], tr["tps"], candles)
+        # Your own trades may have fewer targets, no time limit, or a "Sell now" request
+        close_at = ts(tr["close_requested_at"]) if tr.get("close_requested_at") else None
+        close_price = None
+        if close_at is not None:
+            close_price = provider.price_at(sym, close_at) or price_at(candles, close_at) or tr["entry"]
+        res = simulate_trade(opened, tr["entry"], tr["stop"], tr["tps"], candles,
+                             fractions=tr.get("tp_fracs"),
+                             time_stop_hours=tr.get("time_limit_hours", config.TIME_STOP_HOURS),
+                             close_at=close_at, close_price=close_price)
         values = {"fills": res.fills, "tp_hits": res.tp_hits}
         now = pd.Timestamp.now(tz="UTC")
 
@@ -92,6 +100,7 @@ def update_trades(db: DB, btc_1h: pd.DataFrame) -> dict:
             tags = cause_tags(entry_data, btc_move, after)
             why = ai.explain_trade({
                 "coin": sym.removesuffix("USDT"), "result_r": round(res.r_multiple, 2),
+                "who_traded": "the user, by hand" if tr.get("source") == "manual" else "Kairos",
                 "exit_reason": res.exit_reason, "cause_tags": tags,
                 "btc_change_pct": None if btc_move is None else round(btc_move * 100, 2),
                 "headlines": [{"title": h["title"], "published_at": h["published_at"][:16],
@@ -132,7 +141,8 @@ def update_accounts(db: DB, settings: dict, accounts: list[dict]) -> None:
     for acc in accounts:
         rows = db.select("paper_trades", {"account_id": f"eq.{acc['id']}"}, order="opened_at.asc")
         closed = [r for r in rows if r["status"] == "closed" and r["r_multiple"] is not None]
-        until = safety.paused_until(closed, settings["loss_limit_streak"], settings["pause_hours"])
+        until = None if acc.get("kind") == "manual" else \
+            safety.paused_until(closed, settings["loss_limit_streak"], settings["pause_hours"])
         trades = [{**r, "size_frac": r["size_pct"], "closed_at": ts(r["closed_at"])} for r in closed]
         curve = equity_curve(trades)
         eq = curve[-1]["equity"] if curve else 1.0
@@ -158,6 +168,8 @@ def update_accounts(db: DB, settings: dict, accounts: list[dict]) -> None:
 
 def monthly_summary(db: DB, acc: dict, trades: list[dict]) -> None:
     """Once a month: AI lists patterns and suggests rule changes to test (spec 10)."""
+    if acc.get("kind") == "manual":
+        return  # the summary suggests changes to Kairos's rules, so it is only for Kairos's accounts
     now = pd.Timestamp.now(tz="UTC")
     last_month = (now.tz_localize(None).to_period("M") - 1)
     month_start = last_month.start_time.tz_localize("UTC")

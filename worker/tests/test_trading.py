@@ -91,3 +91,47 @@ def test_pause_after_three_losses_in_a_row():
 def test_win_resets_the_losing_streak():
     t = [T0 + pd.Timedelta(hours=h) for h in range(5)]
     assert pause_until([(t[0], -1), (t[1], -1), (t[2], 0.5), (t[3], -1)]) is None
+
+
+# ---- your own practice trades: fewer targets, no time limit, "Sell now"
+
+def manual(rows, tps, **kw):
+    return simulate_trade(T0, 100.0, 96.5, tps, candles(rows), fee_rate=0.0, slippage=0.0,
+                          time_stop_hours=None, **kw)
+
+
+def test_two_targets_sell_half_at_each():
+    r = manual([(104, 101), (106, 103.6)], [103.5, 105.25])
+    assert r.exit_reason == "tp5" and r.tp_hits == [True, True]
+    assert r.r_multiple == pytest.approx(0.5 * 1 + 0.5 * 1.5)
+
+
+def test_own_split_of_what_to_sell():
+    r = manual([(104, 101), (106, 103.6)], [103.5, 105.25], fractions=[0.8, 0.2])
+    assert r.r_multiple == pytest.approx(0.8 * 1 + 0.2 * 1.5)
+
+
+def test_no_time_limit_keeps_the_trade_open():
+    r = manual([(101, 99.5)] * 200, [103.5])
+    assert r.status == "open"
+
+
+def test_sell_now_sells_the_rest_at_that_price():
+    sell_at = T0 + pd.Timedelta(hours=2, minutes=20)
+    # Candle 3 (02:00-03:00) would hit the stop, but it was still going when you pressed Sell now
+    r = manual([(104, 101), (103, 101), (102, 95)], [103.5, 110.0], close_at=sell_at, close_price=102.0)
+    assert r.exit_reason == "manual" and r.closed_at == sell_at
+    assert r.tp_hits == [True, False]
+    # half sold at target 1 (+1R), half at 102 (+2/3.5 R)
+    assert r.r_multiple == pytest.approx(0.5 * 1 + 0.5 * (2 / 3.5))
+
+
+def test_stop_before_sell_now_still_counts():
+    r = manual([(101, 96), (101, 99)], [103.5], close_at=T0 + pd.Timedelta(hours=1, minutes=30),
+               close_price=100.0)
+    assert r.exit_reason == "stop"
+
+
+def test_kairos_trades_still_use_the_30_25_20_15_10_split():
+    r = run([(104, 101), (106, 103.6), (115, 106)])
+    assert [f["frac"] for f in r.fills[1:]] == [0.30, 0.25, 0.20, 0.15, 0.10]

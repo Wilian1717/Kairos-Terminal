@@ -1,23 +1,26 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CALL_MEANING, CallBadge } from "@/components/call-badge";
 import type { ChartMarker } from "@/components/chart/price-chart";
 import ChartLoader from "@/components/chart/chart-loader";
 import { Hint } from "@/components/hint";
 import { PageTitle, Panel, Tile } from "@/components/panel";
+import SellButton from "@/components/sell-button";
 import { getMoney, getSnapshots, getTrade } from "@/lib/data";
 import { coin, dateTime, pct, price, riskX, signedPct, timeAgo } from "@/lib/format";
 import { plainWord } from "@/lib/glossary";
 import { chartEndAfter } from "@/lib/time";
-import type { Level } from "@/lib/types";
+import type { Call, Level } from "@/lib/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const EXIT: Record<string, string> = {
   stop: "The price fell to the stop loss, so everything was sold.",
   breakeven: "Target 1 was reached, then the price came back down to the buy price and the rest was sold there.",
-  tp5: "All five targets were reached.",
+  tp5: "Every target was reached.",
   time: "Three days passed, so whatever was left was sold.",
+  manual: "You pressed Sell now, so everything left was sold at the price of that moment.",
 };
 
 // Cause tags are set by rules in code (spec 10); these are their plain words
@@ -37,8 +40,15 @@ const FILL: Record<string, string> = {
   stop: "Sell: stop loss",
   breakeven: "Sell: back at buy price",
   time: "Sell: 3-day limit",
+  manual: "Sell: you sold",
 };
 const fillName = (kind: string) => FILL[kind] ?? `Sell: target ${kind.replace("tp", "")}`;
+
+/** "3 h before you bought", measured from the buy time, not from now. */
+function checkedBefore(checked: string, bought: string): string {
+  const gap = timeAgo(checked, new Date(bought).getTime());
+  return gap === "just now" ? "just before you bought" : `${gap.replace(" ago", "")} before you bought`;
+}
 
 interface Headline {
   title: string;
@@ -98,19 +108,25 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
     text: f.kind === "entry" ? undefined : f.kind.startsWith("tp") ? `T${f.kind.replace("tp", "")}` : fillName(f.kind).replace("Sell: ", ""),
   }));
   const win = (trade.r_multiple ?? 0) > 0;
+  const mine = trade.source === "manual";
+  // For your own trades: what Kairos said about this coin when you bought
+  const kairos = (entry.kairos ?? null) as { call: Call; confidence: number | null; created_at: string } | null;
 
   return (
     <>
       <PageTitle
-        title={`${coin(trade.symbol)} practice trade`}
+        title={mine ? `My ${coin(trade.symbol)} practice trade` : `${coin(trade.symbol)} practice trade`}
         sub={
           <>
-            Bought {dateTime(trade.opened_at)}
+            {mine ? "You bought" : "Kairos bought"} {dateTime(trade.opened_at)}
             {closed ? ` · finished ${dateTime(trade.closed_at)}` : " · still open"} ·{" "}
-            <Link href="/performance" className="hover:text-foreground">
-              Back to results
+            <Link href={mine ? "/paper" : "/performance"} className="hover:text-foreground">
+              {mine ? "Back to practice" : "Back to results"}
             </Link>
           </>
+        }
+        action={
+          mine && !closed ? <SellButton id={trade.id} requested={!!trade.close_requested_at} size="lg" /> : undefined
         }
       />
 
@@ -125,14 +141,22 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
           tone={closed ? (win ? "up" : "down") : undefined}
         />
         <Tile label="Profit after fees" value={closed ? signedPct(trade.pnl_pct) : "n/a"} sub="on the money used" />
-        <Tile
-          label={
-            <span className="inline-flex items-center">
-              Confidence <Hint term="confidence" />
-            </span>
-          }
-          value={pct(trade.confidence, 0)}
-        />
+        {mine ? (
+          <Tile
+            label="Kairos said"
+            value={kairos ? <CallBadge call={kairos.call} /> : "n/a"}
+            sub={kairos ? `${CALL_MEANING[kairos.call]} (checked ${checkedBefore(kairos.created_at, trade.opened_at)})` : "Kairos hadn't checked this coin"}
+          />
+        ) : (
+          <Tile
+            label={
+              <span className="inline-flex items-center">
+                Confidence <Hint term="confidence" />
+              </span>
+            }
+            value={pct(trade.confidence, 0)}
+          />
+        )}
         <Tile label="Money used" value={pct(trade.size_pct, 0)} sub="of the practice account" />
       </div>
 
@@ -207,7 +231,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="When it bought">
+        <Panel title={mine ? "When you bought" : "When it bought"}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Chance of going up</dt>
             <dd className="num text-right">{pct(num(entry.p_up), 0)}</dd>
@@ -226,7 +250,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
             </dt>
             <dd className="num text-right">{stopPct.toFixed(1)}% below the buy price</dd>
           </dl>
-          <h3 className="mt-4 mb-2 text-xs text-muted-foreground">News Kairos saw</h3>
+          <h3 className="mt-4 mb-2 text-xs text-muted-foreground">{mine ? "News at that time" : "News Kairos saw"}</h3>
           <Headlines items={(entry.news as Headline[] | undefined) ?? []} />
         </Panel>
 
