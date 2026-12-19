@@ -1,0 +1,205 @@
+// Row shapes from the Supabase tables (see supabase/migrations).
+
+export type Call = "PUMP" | "DUMP" | "SKIP";
+export type Currency = "USD" | "IDR";
+
+export interface Tp {
+  n: number;
+  price: number;
+  hit_rate: number | null;
+}
+
+export interface Level {
+  price: number;
+  touches: number;
+}
+
+export interface Report {
+  id: string;
+  symbol: string;
+  interval: string;
+  candle_time: string;
+  created_at: string;
+  call: Call;
+  p_up: number | null;
+  p_down: number | null;
+  confidence: number | null;
+  entry: number | null;
+  stop_loss: number | null;
+  tps: Tp[];
+  size_pct: number | null;
+  atr: number | null;
+  levels: { supports: Level[]; resistances: Level[] } | null;
+  indicators: Record<string, number | null> | null;
+  tags: { trend?: string; btc_mood?: string; volume?: string; setup?: string } | null;
+  chart_explanation: string | null;
+  news_summary: string | null;
+  risk_notes: string[] | null;
+  ai_ok: boolean;
+  model_version: string | null;
+  horizon_hours: number | null;
+  paused: boolean;
+  low_liquidity: boolean;
+  scheduled: boolean;
+}
+
+export interface NewsItem {
+  id: string;
+  report_id: string;
+  title: string;
+  url: string | null;
+  source: string | null;
+  published_at: string | null;
+  sentiment: number | null;
+  importance: number | null;
+  type: string | null;
+}
+
+export interface Settings {
+  owner_id: string;
+  currency: Currency;
+  risk_pct: number;
+  loss_limit_streak: number;
+  pause_hours: number;
+  watchlist: string[];
+}
+
+export interface Account {
+  id: string;
+  name: string;
+  start_balance_usd: number;
+  risk_pct: number;
+  start_at: string;
+  status: "active" | "paused";
+  paused_until: string | null;
+  equity_multiplier: number;
+}
+
+export interface Fill {
+  time: string;
+  kind: string;
+  price: number;
+  frac: number;
+  fee: number;
+}
+
+export interface Trade {
+  id: string;
+  account_id: string;
+  report_id: string | null;
+  symbol: string;
+  opened_at: string;
+  entry: number;
+  stop: number;
+  tps: number[];
+  size_pct: number;
+  confidence: number | null;
+  status: "open" | "closed";
+  fills: Fill[];
+  tp_hits: boolean[];
+  closed_at: string | null;
+  exit_reason: "stop" | "breakeven" | "tp5" | "time" | null;
+  r_multiple: number | null;
+  pnl_pct: number | null;
+  setup: string | null;
+  btc_mood: string | null;
+  big_news: boolean;
+  cause_tags: string[] | null;
+  why_text: string | null;
+}
+
+export interface Snapshot {
+  id: string;
+  kind: "entry" | "update" | "exit";
+  taken_at: string;
+  data: Record<string, unknown>;
+}
+
+export interface GroupStat {
+  trades: number;
+  win_rate: number;
+  expectancy_r: number;
+}
+
+export interface Metrics {
+  trades: number;
+  win_rate?: number;
+  avg_win_r?: number;
+  avg_loss_r?: number;
+  expectancy_r?: number;
+  expectancy_ci?: [number, number] | null;
+  profit_factor?: number | null;
+  total_return?: number;
+  max_drawdown?: number;
+  longest_losing_streak?: number;
+  tp_hit_rates?: number[];
+  avg_size_pct?: number;
+  exit_reasons?: Record<string, number>;
+  enough_data?: boolean;
+  open_trades?: number;
+  equity_multiplier?: number;
+  equity_curve?: { time: string; equity: number }[];
+  dump_accuracy?: number | null;
+  dump_warnings?: number;
+  paused_until?: string | null;
+  buy_and_hold?: { total_return: number; max_drawdown: number } | null;
+}
+
+export interface PerformanceSnapshot {
+  id: string;
+  account_id: string;
+  created_at: string;
+  metrics: Metrics;
+  patterns: Record<string, Record<string, GroupStat>>;
+}
+
+export interface BacktestResult {
+  interval: string;
+  symbols: string[];
+  period: { start: string; end: string };
+  costs: { fee_rate: number; slippage: number };
+  metrics: Metrics;
+  per_coin: Record<string, Metrics>;
+  by_confidence: Record<string, Metrics>;
+  dump: { warnings: number; accuracy: number | null };
+  calibration: { bucket: string; n: number; predicted: number; actual_up: number }[];
+  buy_and_hold: { total_return: number; max_drawdown: number; per_coin: Record<string, number> };
+  edge_status: "proven" | "not_proven";
+  calibration_method?: string;
+  runtime_s?: number;
+}
+
+export interface BacktestRun {
+  id: string;
+  created_at: string;
+  params: Record<string, unknown>;
+  metrics: BacktestResult;
+  equity_curve: { time: string; equity: number }[];
+}
+
+export interface ModelVersion {
+  id: string;
+  version: string;
+  created_at: string;
+  active: boolean;
+  edge_status: "proven" | "not_proven";
+  metrics: Partial<BacktestResult>;
+}
+
+export interface Run {
+  id: string;
+  workflow: string;
+  started_at: string;
+  finished_at: string | null;
+  status: "running" | "ok" | "error";
+}
+
+export interface AnalysisRequest {
+  id: string;
+  kind: "analyze" | "backtest";
+  symbol: string | null;
+  status: "queued" | "running" | "done" | "error";
+  error: string | null;
+  result_id: string | null;
+  created_at: string;
+}
