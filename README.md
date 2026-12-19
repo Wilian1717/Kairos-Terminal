@@ -12,7 +12,7 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 
 | Milestone | State |
 |---|---|
-| 0. Repo, diagnostics | done in code, needs Supabase + secrets |
+| 0. Repo, diagnostics | done (all sources OK from GitHub) |
 | 1. Data, model, backtest | next |
 
 ## Run the worker locally
