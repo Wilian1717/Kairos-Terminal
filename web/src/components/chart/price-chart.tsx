@@ -22,6 +22,8 @@ import { plain, priceStep } from "@/lib/format";
 import { INTERVAL_SECONDS, ema, fetchCandles, rsi, type Candle } from "@/lib/indicators";
 import type { Currency } from "@/lib/types";
 
+import { Hint } from "../hint";
+
 export interface ChartLevels {
   entry?: number | null;
   stop?: number | null;
@@ -61,6 +63,7 @@ const COLORS = {
 const LIMITS: Record<string, number> = { "15m": 900, "1h": 500, "4h": 500, "1d": 400 };
 const VISIBLE: Record<string, number> = { "15m": 7 * 96, "1h": 7 * 24, "4h": 90, "1d": 180 };
 const INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+const INTERVAL_NAMES: Record<string, string> = { "15m": "15 min", "1h": "1 hour", "4h": "4 hours", "1d": "1 day" };
 
 const ts = (s: number) => s as UTCTimestamp;
 
@@ -177,12 +180,12 @@ export default function PriceChart({
       if (price == null) return;
       lines.push(s.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title }));
     };
-    levels?.supports?.forEach((p) => add(p, COLORS.level, "S", LineStyle.Dashed));
-    levels?.resistances?.forEach((p) => add(p, COLORS.level, "R", LineStyle.Dashed));
-    add(levels?.entry, COLORS.entry, "Entry");
-    add(levels?.stop, COLORS.down, "Stop");
+    levels?.supports?.forEach((p) => add(p, COLORS.level, "Support", LineStyle.Dashed));
+    levels?.resistances?.forEach((p) => add(p, COLORS.level, "Resistance", LineStyle.Dashed));
+    add(levels?.entry, COLORS.entry, "Buy");
+    add(levels?.stop, COLORS.down, "Stop loss");
     levels?.tps?.forEach((tp) =>
-      add(tp.price, COLORS.up, `TP${tp.n}${tp.hit_rate != null ? ` · ${Math.round(tp.hit_rate * 100)}%` : ""}`, LineStyle.Dashed),
+      add(tp.price, COLORS.up, `Target ${tp.n}${tp.hit_rate != null ? ` · ${Math.round(tp.hit_rate * 100)}%` : ""}`, LineStyle.Dashed),
     );
     return () => lines.forEach((l) => s.candles.removePriceLine(l));
   }, [levelKey]);
@@ -282,21 +285,45 @@ export default function PriceChart({
                 interval === iv ? "bg-raised text-foreground" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {iv === "1d" ? "1D" : iv}
+              {INTERVAL_NAMES[iv]}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
-            <i className="inline-block h-px w-3 bg-gold" /> EMA 20
+            <i className="inline-block h-px w-3 bg-gold" /> Average 20
           </span>
           <span className="flex items-center gap-1">
-            <i className="inline-block h-px w-3 bg-muted-foreground" /> EMA 50
+            <i className="inline-block h-px w-3 bg-muted-foreground" /> Average 50
           </span>
+          <Hint term="average" />
         </div>
       </div>
       <div ref={box} className="h-[340px] w-full overflow-hidden rounded-lg md:h-[460px]" />
       {error && <p className="text-xs text-down">{error}</p>}
+      <details className="group text-sm text-muted-foreground">
+        <summary className="cursor-pointer list-none text-xs hover:text-foreground">
+          <span className="group-open:hidden">+ How to read this chart</span>
+          <span className="hidden group-open:inline">- How to read this chart</span>
+        </summary>
+        <ul className="mt-2 flex flex-col gap-1.5 leading-relaxed">
+          <li>
+            Each bar is {INTERVAL_NAMES[interval]}. <span className="text-up">Green</span>: the price went up in that time.{" "}
+            <span className="text-down">Red</span>: it went down. The thin lines show the highest and lowest price.
+          </li>
+          <li>
+            <span className="text-gold">Gold</span> and gray lines: the average price of the last 20 and 50 bars. Price above them
+            usually means an uptrend.
+          </li>
+          <li>Gray dashed lines: support (a floor where the price often bounced up) and resistance (a ceiling where it often turned down).</li>
+          <li>
+            On a PUMP call: <span className="text-entry">blue</span> is the buy price, <span className="text-down">red</span> the stop
+            loss, <span className="text-up">green</span> dashed lines the targets with how often each was reached before.
+          </li>
+          <li>Arrows: past calls. Green turned out well, red badly, gray had no practice trade.</li>
+          <li>Bottom bars: volume, how much was traded. Bottom panel: RSI speed meter. Above 70 the price rose fast, below 30 it fell fast.</li>
+        </ul>
+      </details>
     </div>
   );
 }

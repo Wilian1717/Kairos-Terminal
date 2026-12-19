@@ -26,7 +26,7 @@ export function Panel({
 }
 
 /** A big number with a small label, for scoreboards. */
-export function Tile({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" }) {
+export function Tile({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" }) {
   return (
     <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
       <span className="text-xs text-muted-foreground">{label}</span>

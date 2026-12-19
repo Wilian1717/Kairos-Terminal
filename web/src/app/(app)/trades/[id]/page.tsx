@@ -3,34 +3,42 @@ import { notFound } from "next/navigation";
 
 import type { ChartMarker } from "@/components/chart/price-chart";
 import ChartLoader from "@/components/chart/chart-loader";
+import { Hint } from "@/components/hint";
 import { PageTitle, Panel, Tile } from "@/components/panel";
 import { getMoney, getSnapshots, getTrade } from "@/lib/data";
-import { coin, dateTime, pct, price, rMult, signedPct, timeAgo, words } from "@/lib/format";
+import { coin, dateTime, pct, price, riskX, signedPct, timeAgo } from "@/lib/format";
+import { plainWord } from "@/lib/glossary";
 import { chartEndAfter } from "@/lib/time";
 import type { Level } from "@/lib/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const EXIT: Record<string, string> = {
-  stop: "Stop loss hit",
-  breakeven: "Closed at break-even after TP1",
-  tp5: "All five targets hit",
-  time: "Closed by the 72 hour time limit",
+  stop: "The price fell to the stop loss, so everything was sold.",
+  breakeven: "Target 1 was reached, then the price came back down to the buy price and the rest was sold there.",
+  tp5: "All five targets were reached.",
+  time: "Three days passed, so whatever was left was sold.",
 };
 
 // Cause tags are set by rules in code (spec 10); these are their plain words
 const CAUSE: Record<string, string> = {
-  btc_dump: "BTC fell 2% or more",
-  btc_pump: "BTC rose 2% or more",
-  bad_news: "Bad news after entry",
-  good_news: "Good news after entry",
-  against_trend: "Bought below the 200 EMA",
-  stop_too_tight: "Stop under 1 ATR",
-  late_entry: "Late entry after a big move",
-  low_volume: "Low volume at entry",
+  btc_dump: "Bitcoin fell 2% or more",
+  btc_pump: "Bitcoin rose 2% or more",
+  bad_news: "Bad news came out",
+  good_news: "Good news came out",
+  against_trend: "Bought while the long-term trend was down",
+  stop_too_tight: "The stop loss was very close",
+  late_entry: "Bought after the price had already jumped",
+  low_volume: "Few people were trading",
 };
 
-const FILL: Record<string, string> = { entry: "Buy", stop: "Stop", breakeven: "Break-even", time: "Time limit" };
+const FILL: Record<string, string> = {
+  entry: "Buy",
+  stop: "Sell: stop loss",
+  breakeven: "Sell: back at buy price",
+  time: "Sell: 3-day limit",
+};
+const fillName = (kind: string) => FILL[kind] ?? `Sell: target ${kind.replace("tp", "")}`;
 
 interface Headline {
   title: string;
@@ -44,7 +52,7 @@ function num(v: unknown): number | null {
 }
 
 function Headlines({ items }: { items: Headline[] }) {
-  if (!items.length) return <p className="text-sm text-muted-foreground">No headlines.</p>;
+  if (!items.length) return <p className="text-sm text-muted-foreground">No news.</p>;
   return (
     <ul className="flex flex-col gap-2">
       {items.map((h, i) => {
@@ -79,6 +87,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
   const closed = trade.status === "closed";
   const tags = (entry.tags ?? {}) as Record<string, string>;
   const levels = (entry.levels ?? {}) as { supports?: Level[]; resistances?: Level[] };
+  const stopPct = (1 - trade.stop / trade.entry) * 100;
 
   // Show the trade and a day after it; open trades follow the live price
   const end = closed && trade.closed_at ? chartEndAfter(trade.closed_at) : undefined;
@@ -86,30 +95,45 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
     time: Math.floor(new Date(f.time).getTime() / 1000),
     kind: f.kind === "entry" ? "PUMP" : "fill",
     color: f.kind === "entry" ? "#4C8DF6" : f.kind.startsWith("tp") ? "#26A69A" : f.kind === "stop" ? "#EF5350" : "#8A8A8F",
-    text: f.kind === "entry" ? undefined : (FILL[f.kind] ?? f.kind.toUpperCase()),
+    text: f.kind === "entry" ? undefined : f.kind.startsWith("tp") ? `T${f.kind.replace("tp", "")}` : fillName(f.kind).replace("Sell: ", ""),
   }));
   const win = (trade.r_multiple ?? 0) > 0;
 
   return (
     <>
       <PageTitle
-        title={`${coin(trade.symbol)} paper trade`}
+        title={`${coin(trade.symbol)} practice trade`}
         sub={
           <>
-            Opened {dateTime(trade.opened_at)}
-            {closed ? ` · closed ${dateTime(trade.closed_at)}` : " · still open"} ·{" "}
+            Bought {dateTime(trade.opened_at)}
+            {closed ? ` · finished ${dateTime(trade.closed_at)}` : " · still open"} ·{" "}
             <Link href="/performance" className="hover:text-foreground">
-              Back to performance
+              Back to results
             </Link>
           </>
         }
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Result" value={closed ? rMult(trade.r_multiple) : "Open"} tone={closed ? (win ? "up" : "down") : undefined} />
-        <Tile label="Profit after fees" value={closed ? signedPct(trade.pnl_pct) : "n/a"} sub="on the money in this trade" />
-        <Tile label="Confidence" value={pct(trade.confidence, 0)} />
-        <Tile label="Position size" value={pct(trade.size_pct, 0)} sub="of the account" />
+        <Tile
+          label={
+            <span className="inline-flex items-center">
+              Result <Hint term="risk" />
+            </span>
+          }
+          value={closed ? riskX(trade.r_multiple) : "Still open"}
+          tone={closed ? (win ? "up" : "down") : undefined}
+        />
+        <Tile label="Profit after fees" value={closed ? signedPct(trade.pnl_pct) : "n/a"} sub="on the money used" />
+        <Tile
+          label={
+            <span className="inline-flex items-center">
+              Confidence <Hint term="confidence" />
+            </span>
+          }
+          value={pct(trade.confidence, 0)}
+        />
+        <Tile label="Money used" value={pct(trade.size_pct, 0)} sub="of the practice account" />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
@@ -136,69 +160,77 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
           <Panel title="Why it went this way">
             {closed ? (
               <div className="flex flex-col gap-3 text-sm leading-relaxed">
-                <p className="font-medium">{EXIT[trade.exit_reason ?? ""] ?? "Closed"}</p>
-                {trade.why_text ? <p>{trade.why_text}</p> : <p className="text-muted-foreground">No AI text for this trade.</p>}
+                <p className="font-medium">{EXIT[trade.exit_reason ?? ""] ?? "Finished."}</p>
+                {trade.why_text ? <p>{trade.why_text}</p> : <p className="text-muted-foreground">No written explanation for this trade.</p>}
                 {!!trade.cause_tags?.length && (
                   <ul className="flex flex-wrap gap-1.5">
                     {trade.cause_tags.map((t) => (
                       <li key={t} className="rounded-md bg-raised px-2 py-1 text-xs">
-                        {CAUSE[t] ?? words(t)}
+                        {CAUSE[t] ?? plainWord(t)}
                       </li>
                     ))}
                   </ul>
                 )}
-                <p className="text-xs text-muted-foreground">Likely causes, from rules in code. Not proof.</p>
+                <p className="text-xs text-muted-foreground">Likely reasons, found by simple rules. Not proof.</p>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">The explanation is written when the trade closes.</p>
+              <p className="text-sm text-muted-foreground">The explanation is written when the trade finishes.</p>
             )}
           </Panel>
 
-          <Panel title="Fills">
+          <Panel title="Buys and sells">
             <table className="num w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-normal">Time</th>
-                  <th className="pb-2 font-normal">What</th>
+                  <th className="pb-2 font-normal">Action</th>
                   <th className="pb-2 text-right font-normal">Price</th>
-                  <th className="pb-2 text-right font-normal">Part</th>
+                  <th className="pb-2 text-right font-normal">Amount</th>
                 </tr>
               </thead>
               <tbody className="[&_td]:py-1.5">
                 {trade.fills.map((f, i) => (
                   <tr key={i} className="border-t border-border">
                     <td className="text-muted-foreground">{dateTime(f.time)}</td>
-                    <td>{FILL[f.kind] ?? f.kind.toUpperCase()}</td>
+                    <td className="font-sans">{fillName(f.kind)}</td>
                     <td className="text-right">{price(f.price, m.currency, m.rate)}</td>
                     <td className="text-right">{pct(f.frac, 0)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-xs text-muted-foreground">Prices include 0.05% slippage. Each fill pays a 0.1% fee.</p>
+            <p className="mt-2 flex items-center text-xs text-muted-foreground">
+              Prices and results include the exchange fee. <Hint term="fees" />
+            </p>
           </Panel>
         </div>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="At entry">
+        <Panel title="When it bought">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Chance up</dt>
+            <dt className="text-muted-foreground">Chance of going up</dt>
             <dd className="num text-right">{pct(num(entry.p_up), 0)}</dd>
-            <dt className="text-muted-foreground">Setup</dt>
-            <dd className="text-right">{words(tags.setup) || "n/a"}</dd>
-            <dt className="text-muted-foreground">Trend</dt>
-            <dd className="text-right">{words(tags.trend) || "n/a"}</dd>
-            <dt className="text-muted-foreground">BTC mood</dt>
-            <dd className="text-right">{words(tags.btc_mood) || "n/a"}</dd>
-            <dt className="text-muted-foreground">Stop distance</dt>
-            <dd className="num text-right">{num(entry.stop_atr) != null ? `${num(entry.stop_atr)!.toFixed(2)} ATR` : "n/a"}</dd>
+            <dt className="flex items-center text-muted-foreground">
+              Situation <Hint term="setup" />
+            </dt>
+            <dd className="text-right">{plainWord(tags.setup) || "n/a"}</dd>
+            <dt className="text-muted-foreground">Coin&apos;s trend</dt>
+            <dd className="text-right">{plainWord(tags.trend) || "n/a"}</dd>
+            <dt className="flex items-center text-muted-foreground">
+              Bitcoin&apos;s mood <Hint term="btcMood" />
+            </dt>
+            <dd className="text-right">{plainWord(tags.btc_mood) || "n/a"}</dd>
+            <dt className="flex items-center text-muted-foreground">
+              Stop loss <Hint term="stopLoss" />
+            </dt>
+            <dd className="num text-right">{stopPct.toFixed(1)}% below the buy price</dd>
           </dl>
-          <h3 className="mt-4 mb-2 text-xs text-muted-foreground">News seen at entry</h3>
+          <h3 className="mt-4 mb-2 text-xs text-muted-foreground">News Kairos saw</h3>
           <Headlines items={(entry.news as Headline[] | undefined) ?? []} />
         </Panel>
 
-        <Panel title="While open">
+        <Panel title="Hourly checks">
           {updates.length === 0 ? (
             <p className="text-sm text-muted-foreground">No hourly checks yet.</p>
           ) : (
@@ -206,10 +238,10 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
               <table className="num w-full text-sm">
                 <thead className="sticky top-0 bg-card">
                   <tr className="text-left text-xs text-muted-foreground">
-                    <th className="pb-2 font-normal">Time</th>
+                    <th className="pb-2 font-normal">When</th>
                     <th className="pb-2 text-right font-normal">Price</th>
-                    <th className="pb-2 text-right font-normal">BTC</th>
-                    <th className="pb-2 text-right font-normal">News</th>
+                    <th className="pb-2 text-right font-normal">Bitcoin</th>
+                    <th className="pb-2 text-right font-normal">New news</th>
                   </tr>
                 </thead>
                 <tbody className="[&_td]:py-1.5">
@@ -227,18 +259,18 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
           )}
         </Panel>
 
-        <Panel title="At exit">
+        <Panel title="When it finished">
           {exit ? (
             <>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">BTC during the trade</dt>
+                <dt className="text-muted-foreground">Bitcoin during the trade</dt>
                 <dd className="num text-right">{signedPct(num(exit.btc_move), 1)}</dd>
               </dl>
-              <h3 className="mt-4 mb-2 text-xs text-muted-foreground">Headlines during the trade</h3>
+              <h3 className="mt-4 mb-2 text-xs text-muted-foreground">News during the trade</h3>
               <Headlines items={(exit.headlines as Headline[] | undefined) ?? []} />
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Not closed yet.</p>
+            <p className="text-sm text-muted-foreground">Not finished yet.</p>
           )}
         </Panel>
       </div>

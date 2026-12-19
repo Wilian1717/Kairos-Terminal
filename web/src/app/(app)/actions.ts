@@ -44,10 +44,10 @@ export async function saveSettings(_prev: FormState, form: FormData): Promise<Fo
   const currency = form.get("currency") === "IDR" ? "IDR" : "USD";
 
   if (!watchlist.length || watchlist.length > 15 || !watchlist.every((s) => SYMBOL_RE.test(s)))
-    return { ok: false, message: "Watchlist: 1 to 15 coins, like BTC, ETH, SOL." };
+    return { ok: false, message: "Coins to watch: 1 to 15 coins, like BTC, ETH, SOL." };
   if (!(risk > 0 && risk <= 0.05)) return { ok: false, message: "Risk per trade must be between 0.1% and 5%." };
-  if (!(streak >= 1 && streak <= 20)) return { ok: false, message: "Loss limit must be between 1 and 20 trades." };
-  if (!(pause >= 1 && pause <= 720)) return { ok: false, message: "Pause must be between 1 and 720 hours." };
+  if (!(streak >= 1 && streak <= 20)) return { ok: false, message: "Break after: pick between 1 and 20 losses." };
+  if (!(pause >= 1 && pause <= 720)) return { ok: false, message: "Break length: pick between 1 and 720 hours." };
 
   const { error } = await supabase.from("settings").upsert(
     {
@@ -94,7 +94,7 @@ export async function createAccount(_prev: FormState, form: FormData): Promise<F
   const { error } = await supabase.from("paper_accounts").insert({ name, start_balance_usd: usd, risk_pct: risk });
   if (error) return { ok: false, message: "Could not create: " + error.message };
   revalidatePath("/paper");
-  return { ok: true, message: `Created "${name}". It joins from the next PUMP call.` };
+  return { ok: true, message: `Made "${name}". It starts trading from the next PUMP call.` };
 }
 
 export async function toggleAccount(form: FormData) {

@@ -16,10 +16,10 @@ export default function AccountForm({ currency }: { currency: Currency }) {
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="flex flex-col gap-2">
           <Label htmlFor="name">Name</Label>
-          <Input id="name" name="name" maxLength={40} placeholder="Small account" required />
+          <Input id="name" name="name" maxLength={40} placeholder="My test" required />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="start_balance">Start balance ({currency})</Label>
+          <Label htmlFor="start_balance">Starting money ({currency})</Label>
           <Input
             id="start_balance"
             name="start_balance"

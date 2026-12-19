@@ -19,27 +19,29 @@ function Banner({ icon, title, children, tone = "muted" }: { icon: ReactNode; ti
   );
 }
 
-/** "No proven edge yet": shown until a backtest beats buy and hold after fees (spec 7). */
+/** Shown until a test on past prices beats just holding the coins (spec 7). */
 export function NoEdgeBanner() {
   return (
-    <Banner icon={<CircleAlert className="size-4" />} title="No proven edge yet" tone="gold">
-      The backtest has not shown that these calls beat buy and hold after fees. Treat every call as practice.
+    <Banner icon={<CircleAlert className="size-4" />} title="Not proven yet" tone="gold">
+      In tests on past prices, following these calls made less money than just buying and holding the coins. Treat every
+      call as practice, not advice.
     </Banner>
   );
 }
 
 export function CoolingDownBanner({ until }: { until: string }) {
   return (
-    <Banner icon={<PauseCircle className="size-4" />} title="Cooling down">
-      Too many losses in a row, so new paper trades are paused until {dateTime(until)}.
+    <Banner icon={<PauseCircle className="size-4" />} title="Taking a break">
+      Several practice trades lost in a row, so Kairos won&apos;t open new ones until {dateTime(until)}. This protects
+      against chasing losses.
     </Banner>
   );
 }
 
 export function LowLiquidityBanner() {
   return (
-    <Banner icon={<Droplets className="size-4" />} title="Low liquidity: no signal">
-      This coin trades less than $50M a day, so Kairos gives no call for it.
+    <Banner icon={<Droplets className="size-4" />} title="Too small to judge">
+      This coin is traded less than $50M a day. Small coins jump around unpredictably, so Kairos gives no call.
     </Banner>
   );
 }

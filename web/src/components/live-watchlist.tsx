@@ -89,7 +89,7 @@ export default function LiveWatchlist({
               </div>
               <div className="flex flex-col items-end gap-1">
                 {r.lowLiquidity ? (
-                  <span className="text-[10px] text-muted-foreground">Low liquidity</span>
+                  <span className="text-[10px] text-muted-foreground" title="Traded less than $50M a day, so no call">Too small</span>
                 ) : (
                   <CallBadge call={r.call} size="sm" />
                 )}

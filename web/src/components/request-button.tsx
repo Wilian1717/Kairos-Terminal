@@ -46,7 +46,7 @@ export default function RequestButton({
       if (cancelled) return;
       setStatus(row.status);
       if (row.status === "done") {
-        setMessage(kind === "backtest" ? "Backtest finished. Results are below." : null);
+        setMessage(kind === "backtest" ? "Test finished. The results are below." : null);
         setRequestId(null); // stop listening
         router.refresh();
       }

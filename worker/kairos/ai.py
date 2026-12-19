@@ -18,7 +18,12 @@ from pydantic import BaseModel, Field, ValidationError
 from kairos import config, http
 
 SYSTEM_PROMPT = """You explain crypto chart analysis to a beginner, in simple English.
+The reader is new to trading and doesn't know trading words.
 Rules:
+- Use everyday words. Avoid jargon like bullish, bearish, momentum, EMA, RSI, ATR,
+  liquidity or consolidation. Say "the price is rising", "the average price line",
+  "a floor where the price often bounced" (support), "a ceiling where it often
+  turned down" (resistance) instead.
 - Use ONLY the data in the user message. Never invent prices, levels, dates or facts.
 - Never promise profit. Talk about likelihood, not certainty.
 - Max 3 short sentences per text field. No em dashes.

@@ -41,29 +41,29 @@ export default function SettingsForm({
   const [state, action, pending] = useActionState(saveSettings, null);
   return (
     <form action={action} className="flex flex-col gap-5">
-      <Field id="watchlist" label="Watchlist" hint="Up to 15 coins, separated by commas. Checked every 4 hours.">
+      <Field id="watchlist" label="Coins to watch" hint="Up to 15 coins, separated by commas, like BTC, ETH, SOL. Checked every 4 hours.">
         <Input id="watchlist" name="watchlist" defaultValue={watchlist.map((s) => s.replace(/USDT$/, "")).join(", ")} required />
       </Field>
       <div className="grid gap-5 sm:grid-cols-3">
-        <Field id="risk_pct" label="Risk per trade (%)" hint="Used for the position size on each PUMP call.">
+        <Field id="risk_pct" label="Risk per trade (%)" hint="How much of your money you accept to lose on one trade if the stop loss is hit. 1% is a common safe choice.">
           <Input id="risk_pct" name="risk_pct" type="number" step="0.1" min="0.1" max="5" defaultValue={+(riskPct * 100).toFixed(2)} required />
         </Field>
-        <Field id="loss_limit_streak" label="Loss limit" hint="Losses in a row before new paper trades pause.">
+        <Field id="loss_limit_streak" label="Break after this many losses" hint="Losing practice trades in a row before Kairos takes a break.">
           <Input id="loss_limit_streak" name="loss_limit_streak" type="number" min="1" max="20" defaultValue={lossLimit} required />
         </Field>
-        <Field id="pause_hours" label="Pause (hours)" hint="How long the cooling down lasts.">
+        <Field id="pause_hours" label="Break length (hours)" hint="How long the break lasts. 48 hours = 2 days.">
           <Input id="pause_hours" name="pause_hours" type="number" min="1" max="720" defaultValue={pauseHours} required />
         </Field>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="currency" label="Currency" hint="Money is stored in USD. IDR uses the Bank Indonesia rate.">
+        <Field id="currency" label="Currency" hint="Show money in US dollars or rupiah. Rupiah uses the Bank Indonesia rate.">
           <select id="currency" name="currency" defaultValue={currency} className={selectClass}>
             <option value="USD">USD</option>
             <option value="IDR">IDR</option>
           </select>
         </Field>
         {accountId && (
-          <Field id="start_balance" label={`Start balance of Main (${currency})`} hint="The simulation amount for paper trading.">
+          <Field id="start_balance" label={`Starting practice money (${currency})`} hint="The pretend amount the Main practice account starts with.">
             <Input id="start_balance" name="start_balance" inputMode="decimal" defaultValue={startBalance} required />
           </Field>
         )}

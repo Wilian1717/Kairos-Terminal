@@ -18,7 +18,7 @@ import {
   getReportHistory,
   getTradesForSymbol,
 } from "@/lib/data";
-import { coin, dateTime, pct, price, rMult } from "@/lib/format";
+import { coin, dateTime, pct, price, riskX } from "@/lib/format";
 import { isFuture } from "@/lib/time";
 import type { Report, Trade } from "@/lib/types";
 
@@ -35,22 +35,22 @@ export async function generateMetadata({ params }: PageProps<"/coin/[symbol]">) 
 
 function Result({ r, trade, dumpOk }: { r: Report; trade?: Trade; dumpOk?: boolean }) {
   if (r.call === "PUMP") {
-    if (!trade) return <span className="text-muted-foreground">No paper trade</span>;
+    if (!trade) return <span className="text-muted-foreground">No practice trade</span>;
     if (trade.status === "open")
       return (
         <Link href={`/trades/${trade.id}`} className="text-entry hover:underline">
-          Open
+          Still open
         </Link>
       );
     return (
       <Link href={`/trades/${trade.id}`} className={`hover:underline ${(trade.r_multiple ?? 0) > 0 ? "text-up" : "text-down"}`}>
-        {rMult(trade.r_multiple)}
+        {riskX(trade.r_multiple)}
       </Link>
     );
   }
   if (r.call === "DUMP") {
-    if (dumpOk == null) return <span className="text-muted-foreground">Pending</span>;
-    return dumpOk ? <span className="text-up">Correct</span> : <span className="text-down">Wrong</span>;
+    if (dumpOk == null) return <span className="text-muted-foreground">Waiting</span>;
+    return dumpOk ? <span className="text-up">Right</span> : <span className="text-down">Wrong</span>;
   }
   return <span className="text-muted-foreground">No trade</span>;
 }
@@ -77,7 +77,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
 
   return (
     <>
-      <PageTitle title={`${coin(symbol)} / USDT`} sub="Chart, latest report and every past call for this coin." />
+      <PageTitle title={`${coin(symbol)} / USDT`} sub="The chart, the latest call and every past call for this coin." />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Panel className="min-w-0">
           <ChartLoader
@@ -103,7 +103,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
             <Panel>
               <div className="flex flex-col items-start gap-4">
                 <p className="text-sm text-muted-foreground">
-                  No report for {coin(symbol)} yet. Analyze makes one in about 1 to 2 minutes. Coins under $50M daily volume get no call.
+                  No call for {coin(symbol)} yet. Press Analyze and one appears in about 1 to 2 minutes. Coins traded less than $50M a day get no call.
                 </p>
                 <RequestButton kind="analyze" symbol={symbol} label={`Analyze ${coin(symbol)}`} />
               </div>
@@ -112,9 +112,9 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
         </div>
       </div>
 
-      <Panel title="Report history" className="mt-4">
+      <Panel title="Past calls" className="mt-4">
         {history.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No reports yet.</p>
+          <p className="text-sm text-muted-foreground">No calls yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="num w-full min-w-[560px] text-sm">
@@ -124,7 +124,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
                   <th className="pb-2 font-normal">Call</th>
                   <th className="pb-2 text-right font-normal">Confidence</th>
                   <th className="pb-2 text-right font-normal">Price</th>
-                  <th className="pb-2 text-right font-normal">Result</th>
+                  <th className="pb-2 text-right font-normal">How it turned out</th>
                 </tr>
               </thead>
               <tbody className="[&_td]:py-2">

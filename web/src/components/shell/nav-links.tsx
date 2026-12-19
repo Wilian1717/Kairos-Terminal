@@ -1,13 +1,14 @@
 "use client";
 
-import { FlaskConical, LayoutDashboard, LineChart, Settings } from "lucide-react";
+import { BookOpen, FlaskConical, LayoutDashboard, LineChart, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/performance", label: "Performance", icon: LineChart },
-  { href: "/paper", label: "Paper", icon: FlaskConical },
+  { href: "/performance", label: "Results", icon: LineChart },
+  { href: "/paper", label: "Practice", icon: FlaskConical },
+  { href: "/guide", label: "Guide", icon: BookOpen },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -21,7 +22,7 @@ export default function NavLinks({ variant }: { variant: "side" | "tabs" }) {
   const path = usePathname();
   if (variant === "tabs") {
     return (
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-5">
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const active = isActive(path, href);
           return (

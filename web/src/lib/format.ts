@@ -58,9 +58,10 @@ export function signedPct(x: number | null | undefined, digits = 2): string {
   return (v > 0 ? "+" : "") + v.toFixed(digits) + "%";
 }
 
-export function rMult(x: number | null | undefined): string {
+/** A trade result in units of risk: 1x = what hitting the stop loss costs. */
+export function riskX(x: number | null | undefined): string {
   if (x == null || Number.isNaN(x)) return "n/a";
-  return (x > 0 ? "+" : "") + x.toFixed(2) + "R";
+  return (x > 0 ? "+" : "") + x.toFixed(2) + "× risk";
 }
 
 export function dateTime(iso: string | null | undefined): string {

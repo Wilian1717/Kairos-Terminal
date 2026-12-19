@@ -16,7 +16,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageTitle title="Settings" sub="Kairos only reads public market data. It has no exchange keys and can't move money." />
+      <PageTitle title="Settings" sub="Kairos only reads public prices and news. It is not connected to any exchange account and can't move money." />
       <Panel>
         <SettingsForm
           watchlist={settings.watchlist}

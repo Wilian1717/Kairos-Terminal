@@ -48,8 +48,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <AnalyzeButton fallback={settings.watchlist[0] ?? "BTCUSDT"} />
           </Suspense>
-          <span className="num hidden rounded-lg bg-raised px-3 py-1.5 text-xs sm:inline" title="Main paper account value">
-            <span className="text-muted-foreground">Paper </span>
+          <span className="num hidden rounded-lg bg-raised px-3 py-1.5 text-xs sm:inline" title="Your practice account (pretend money)">
+            <span className="text-muted-foreground">Practice </span>
             {money(balance, m.currency, m.rate)}
           </span>
           <CurrencyToggle currency={m.currency} fxNote={fxNote} />
