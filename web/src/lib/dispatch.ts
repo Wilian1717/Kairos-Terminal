@@ -22,7 +22,9 @@ export async function dispatchRequest(opts: {
   const token = process.env.GITHUB_DISPATCH_TOKEN;
   const repo = process.env.GITHUB_REPO;
   if (!token || !repo) {
-    return NextResponse.json({ error: "GITHUB_DISPATCH_TOKEN or GITHUB_REPO is not set on the server" }, { status: 500 });
+    // Only the logged-in owner sees this, so it can name the missing setting
+    const missing = [!token && "GITHUB_DISPATCH_TOKEN", !repo && "GITHUB_REPO"].filter(Boolean).join(" and ");
+    return NextResponse.json({ error: `Setup needed: add ${missing} in Vercel, then redeploy.` }, { status: 500 });
   }
 
   // Rate limit: count this user's requests in the last hour
