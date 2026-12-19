@@ -126,6 +126,7 @@ def analyze_symbol(db: DB, symbol: str, model: KairosModel | None, model_row: di
         "p_up": rep["p_up"], "p_down": rep["p_down"], "confidence": rep["confidence"],
         "entry": rep["entry"], "stop_loss": rep["stop_loss"], "tps": rep["tps"], "size_pct": rep["size_pct"],
         "atr": rep["atr"], "levels": rep["levels"], "indicators": rep["indicators"], "tags": rep["tags"],
+        "plan": rep.get("plan"),
         "chart_explanation": out.chart_explanation if out else None,
         "news_summary": out.news_summary if out else None,
         "risk_notes": out.risk_notes if out else None, "ai_ok": out is not None,

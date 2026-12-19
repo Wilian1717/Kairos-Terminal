@@ -36,7 +36,7 @@ export function Tile({ label, value, sub, tone }: { label: ReactNode; value: Rea
   );
 }
 
-export function PageTitle({ title, sub, action }: { title: string; sub?: ReactNode; action?: ReactNode }) {
+export function PageTitle({ title, sub, action }: { title: ReactNode; sub?: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex flex-col gap-1">

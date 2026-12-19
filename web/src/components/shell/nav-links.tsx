@@ -1,20 +1,19 @@
 "use client";
 
-import { BookOpen, FlaskConical, LayoutDashboard, LineChart, Settings } from "lucide-react";
+import { BookOpen, Bot, LayoutDashboard, Settings, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/performance", label: "Results", icon: LineChart },
-  { href: "/paper", label: "Practice", icon: FlaskConical },
+  { href: "/kairos", label: "Kairos trades", icon: Bot },
+  { href: "/practice", label: "My practice", icon: UserRound },
   { href: "/guide", label: "Guide", icon: BookOpen },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 function isActive(path: string, href: string) {
   if (href === "/") return path === "/" || path.startsWith("/coin");
-  if (href === "/performance") return path.startsWith("/performance") || path.startsWith("/trades");
   return path.startsWith(href);
 }
 

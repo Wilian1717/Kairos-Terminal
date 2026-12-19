@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# coin icons are copied in at build time (scripts/copy-coin-icons.mjs)
+/public/coins/

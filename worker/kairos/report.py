@@ -100,6 +100,7 @@ def build_report(symbol: str, interval: str, candles: pd.DataFrame, feats: pd.Da
         "quote_volume_24h": quote_volume_24h,
         "call": "SKIP", "p_up": None, "p_down": None, "confidence": None,
         "entry": float(row["close"]), "stop_loss": None, "tps": [], "size_pct": None,
+        "plan": None,
     }
     supports, resistances = support_resistance(candles, atr_now, float(row["close"]))
     rep["levels"] = {
@@ -112,8 +113,15 @@ def build_report(symbol: str, interval: str, candles: pd.DataFrame, feats: pd.Da
         "dist_support", "dist_resistance", "move_4h_atr"]}
     rep["tags"] = tags_for(row)
 
-    if low_liq or proba is None:
-        return rep  # no signal for small coins, or no model yet
+    if low_liq:
+        return rep  # no signal for small coins
+
+    # Where Kairos WOULD put the stop and targets if someone bought now. Shown in
+    # "My practice" for every call; Kairos itself only trades it on a PUMP.
+    lv = trade_levels(candles, atr_now)
+    rep["plan"] = {"stop": lv["stop"], "tps": lv["tps"]}
+    if proba is None:
+        return rep  # no model yet
 
     p_down, p_up = float(proba[0]), float(proba[2])
     call = decide_call(p_up, p_down)
@@ -121,7 +129,6 @@ def build_report(symbol: str, interval: str, candles: pd.DataFrame, feats: pd.Da
     rep.update({"call": call, "p_up": p_up, "p_down": p_down, "confidence": conf})
 
     if call == "PUMP":
-        lv = trade_levels(candles, atr_now)
         rates = hit_rates_for(conf, hit_table)
         rep["stop_loss"] = lv["stop"]
         rep["tps"] = [{"n": i + 1, "price": p, "hit_rate": rates[i]} for i, p in enumerate(lv["tps"])]

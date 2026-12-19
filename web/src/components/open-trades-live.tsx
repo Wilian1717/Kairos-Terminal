@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+
+import { CoinIcon } from "@/components/coin-icon";
+import SellButton from "@/components/sell-button";
+import { coin, dateTime, money, price, signedMoney } from "@/lib/format";
+import { profitIfSoldNow } from "@/lib/trade-math";
+import type { Currency, Trade } from "@/lib/types";
+import { useLivePrices, type Tick } from "@/lib/use-live-prices";
+
+const away = (target: number, now: number) => {
+  const v = (target / now - 1) * 100;
+  return `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+};
+
+/** Where the price is now, between the stop loss (left) and the last target (right). */
+function PriceBar({ trade, now }: { trade: Trade; now: number | null }) {
+  const lo = Math.min(trade.stop, now ?? trade.stop);
+  const hi = Math.max(trade.tps[trade.tps.length - 1] ?? trade.entry, now ?? 0);
+  const at = (p: number) => `${Math.min(100, Math.max(0, ((p - lo) / (hi - lo || 1)) * 100))}%`;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="relative h-2 rounded-full bg-gradient-to-r from-down/40 via-raised to-up/40" aria-hidden>
+        <span className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 bg-entry" style={{ left: at(trade.entry) }} title="Buy price" />
+        {trade.tps.map((tp, i) => (
+          <span
+            key={i}
+            className={`absolute top-1/2 h-2.5 w-0.5 -translate-y-1/2 ${trade.tp_hits[i] ? "bg-up" : "bg-up/50"}`}
+            style={{ left: at(tp) }}
+          />
+        ))}
+        {now != null && (
+          <span
+            className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground"
+            style={{ left: at(now) }}
+            title="Price now"
+          />
+        )}
+      </div>
+      <div className="flex justify-between text-[10px] text-muted-foreground">
+        <span>Stop loss</span>
+        <span>Last target</span>
+      </div>
+    </div>
+  );
+}
+
+function Card({
+  trade,
+  invested,
+  tick,
+  currency,
+  rate,
+  canSell,
+}: {
+  trade: Trade;
+  invested: number;
+  tick: Tick | undefined;
+  currency: Currency;
+  rate: number;
+  canSell: boolean;
+}) {
+  const now = tick?.price ?? null;
+  const pnl = now != null ? profitIfSoldNow(trade, invested, now) : null;
+  const next = trade.tps.findIndex((_, i) => !trade.tp_hits[i]);
+  const stopNow = trade.tp_hits[0] ? Math.max(trade.stop, trade.entry) : trade.stop;
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-2">
+        <Link href={`/trades/${trade.id}`} className="flex items-center gap-2.5 hover:text-gold">
+          <CoinIcon symbol={trade.symbol} size={32} />
+          <span className="flex flex-col">
+            <span className="font-medium">{coin(trade.symbol)}</span>
+            <span className="num text-xs text-muted-foreground">Bought {dateTime(trade.opened_at)}</span>
+          </span>
+        </Link>
+        <span className="flex flex-col items-end">
+          <span className={`num text-lg font-medium ${pnl == null ? "" : pnl >= 0 ? "text-up" : "text-down"}`}>
+            {pnl == null ? "…" : signedMoney(pnl, currency, rate)}
+          </span>
+          <span className="text-[11px] text-muted-foreground">if sold now, after fees</span>
+        </span>
+      </div>
+
+      <dl className="num grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+        <dt className="font-sans text-muted-foreground">Money in</dt>
+        <dd className="text-right">{money(invested, currency, rate)}</dd>
+        <dt className="font-sans text-muted-foreground">Bought at</dt>
+        <dd className="text-right">{price(trade.entry, currency, rate)}</dd>
+        <dt className="font-sans text-muted-foreground">Price now</dt>
+        <dd className="text-right">{now == null ? "…" : price(now, currency, rate)}</dd>
+        <dt className="font-sans text-down">Stop loss{trade.tp_hits[0] ? " (moved to buy price)" : ""}</dt>
+        <dd className="text-right">
+          {price(stopNow, currency, rate)} {now != null && <span className="text-xs text-muted-foreground">{away(stopNow, now)}</span>}
+        </dd>
+        <dt className="font-sans text-up">{next >= 0 ? `Next: target ${next + 1}` : "All targets reached"}</dt>
+        <dd className="text-right">
+          {next >= 0 ? price(trade.tps[next], currency, rate) : ""}{" "}
+          {next >= 0 && now != null && <span className="text-xs text-muted-foreground">{away(trade.tps[next], now)}</span>}
+        </dd>
+      </dl>
+
+      <PriceBar trade={trade} now={now} />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="text-xs text-muted-foreground">
+          {trade.tp_hits.slice(0, trade.tps.length).filter(Boolean).length} of {trade.tps.length} targets reached
+        </span>
+        {canSell ? (
+          <SellButton id={trade.id} requested={!!trade.close_requested_at} />
+        ) : (
+          <Link href={`/trades/${trade.id}`} className="text-xs text-gold hover:underline">
+            Details
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Open practice trades with live prices. Profit "if sold now" includes the
+ *  sell fee and slippage, like a real sale would. */
+export default function OpenTradesLive({
+  trades,
+  invested,
+  currency,
+  rate,
+  canSell,
+}: {
+  trades: Trade[];
+  invested: Record<string, number>;
+  currency: Currency;
+  rate: number;
+  canSell: boolean;
+}) {
+  const ticks = useLivePrices(trades.map((t) => t.symbol));
+  return (
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {trades.map((t) => (
+        <Card key={t.id} trade={t} invested={invested[t.id] ?? 0} tick={ticks[t.symbol]} currency={currency} rate={rate} canSell={canSell} />
+      ))}
+    </div>
+  );
+}

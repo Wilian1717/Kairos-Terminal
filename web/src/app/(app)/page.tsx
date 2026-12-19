@@ -53,7 +53,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   return (
     <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_400px]">
       <aside className="lg:row-span-2 xl:row-span-1">
-        <h2 className="mb-2 hidden px-3 text-xs text-muted-foreground lg:block">Watchlist</h2>
+        <h2 className="mb-2 hidden px-3 text-xs text-muted-foreground lg:block">Favorites</h2>
         <LiveWatchlist rows={rows} selected={selected} currency={m.currency} rate={m.rate} />
       </aside>
 

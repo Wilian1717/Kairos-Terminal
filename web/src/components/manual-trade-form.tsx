@@ -8,12 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { money, pct, price } from "@/lib/format";
+import { sellSplit } from "@/lib/trade-math";
 import type { Currency } from "@/lib/types";
-
-// Same split as the worker (config.TP_EXIT_FRACTIONS): 5 targets sell like
-// Kairos, fewer targets sell an equal part at each.
-const KAIROS_SPLIT = [0.3, 0.25, 0.2, 0.15, 0.1];
-const splitFor = (n: number) => (n === 5 ? KAIROS_SPLIT : Array<number>(n).fill(1 / n));
 
 /** A price as a plain input value in the chosen currency (no thousands commas). */
 function toInput(usd: number, currency: Currency, rate: number): string {
@@ -33,6 +29,7 @@ export default function ManualTradeForm({
   valueUsd,
   freeUsd,
   start,
+  kairos,
 }: {
   symbol: string;
   nowUsd: number;
@@ -41,6 +38,8 @@ export default function ManualTradeForm({
   valueUsd: number;
   freeUsd: number;
   start: { stop: number; tps: number[]; amount: number };
+  /** Kairos's stop loss and targets for a buy now, if it has them */
+  kairos: { stop: number; tps: number[] } | null;
 }) {
   const [state, action, pending] = useActionState(openManualTrade, null);
   const [amount, setAmount] = useState(String(Math.floor(start.amount * (currency === "IDR" ? rate : 1))));
@@ -55,7 +54,14 @@ export default function ManualTradeForm({
   const amountUsd = toUsd(amount);
   const stopUsd = toUsd(stop);
   const tpUsd = tps.map(toUsd);
-  const split = splitFor(tps.length);
+  const split = sellSplit(tps.length);
+  const useKairos = () => {
+    if (!kairos) return;
+    setStop(toInput(kairos.stop, currency, rate));
+    setTps(kairos.tps.map((t) => toInput(t, currency, rate)));
+  };
+  const kairosHint = (usd: number | undefined) =>
+    usd == null ? null : <span className="text-[11px] text-muted-foreground">Kairos: {price(usd, currency, rate)}</span>;
 
   const stopOk = stopUsd > 0 && stopUsd < nowUsd;
   const tpsOk = tpUsd.every((t, i) => t > nowUsd && (i === 0 || t > tpUsd[i - 1]));
@@ -87,6 +93,18 @@ export default function ManualTradeForm({
         </span>
       </div>
 
+      {kairos && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-sm">
+          <span>
+            Kairos suggests a stop loss at <span className="num">{price(kairos.stop, currency, rate)}</span> and{" "}
+            {kairos.tps.length} target{kairos.tps.length > 1 ? "s" : ""}.
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={useKairos}>
+            Use Kairos&apos;s plan
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
         <Label htmlFor="stop" className="text-down">
           Stop loss ({unit})
@@ -105,6 +123,7 @@ export default function ManualTradeForm({
             ? `Must be below the price now (${price(nowUsd, currency, rate)}).`
             : `${((1 - stopUsd / nowUsd) * 100).toFixed(1)}% below the price now. If the price falls here, everything left is sold.`}
         </span>
+        {kairosHint(kairos?.stop)}
       </div>
 
       <fieldset className="flex flex-col gap-2">
@@ -125,6 +144,7 @@ export default function ManualTradeForm({
               {Number.isFinite(tpUsd[i]) ? `${tpUsd[i] > nowUsd ? "+" : ""}${((tpUsd[i] / nowUsd - 1) * 100).toFixed(1)}%` : ""}
             </span>
             <span className="text-xs text-muted-foreground">sells {pct(split[i], 0)}</span>
+            {kairosHint(kairos?.tps[i])}
             {tps.length > 1 && (
               <button
                 type="button"

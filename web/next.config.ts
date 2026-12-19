@@ -24,7 +24,25 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        // Coin icons are plain drawings: even if one held a script, it could never run
+        source: "/coins/:file*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
+          { key: "Cache-Control", value: "public, max-age=604800" },
+        ],
+      },
+    ];
+  },
+  // Old addresses from before "Kairos trades" and "My practice" were split
+  async redirects() {
+    return [
+      { source: "/paper", destination: "/practice", permanent: false },
+      { source: "/paper/new", destination: "/practice/new", permanent: false },
+      { source: "/performance", destination: "/kairos", permanent: false },
+    ];
   },
 };
 

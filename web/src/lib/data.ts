@@ -5,6 +5,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type {
   Account,
+  KairosAtEntry,
   BacktestRun,
   Currency,
   ModelVersion,
@@ -154,6 +155,22 @@ export const getTrade = cache(async (id: string): Promise<Trade | null> => {
   const supabase = await createClient();
   const { data } = await supabase.from("paper_trades").select("*").eq("id", id).maybeSingle();
   return (data as Trade | null) ?? null;
+});
+
+/** What Kairos said when each of your trades was bought (from the entry snapshot). */
+export const getKairosAtEntry = cache(async (tradeIds: string[]): Promise<Map<string, KairosAtEntry>> => {
+  const out = new Map<string, KairosAtEntry>();
+  if (!tradeIds.length) return out;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("trade_snapshots")
+    .select("trade_id, kairos:data->kairos")
+    .eq("kind", "entry")
+    .in("trade_id", tradeIds);
+  for (const r of (data as { trade_id: string; kairos: KairosAtEntry | null }[] | null) ?? []) {
+    if (r.kairos) out.set(r.trade_id, r.kairos);
+  }
+  return out;
 });
 
 export const getSnapshots = cache(async (tradeId: string): Promise<Snapshot[]> => {

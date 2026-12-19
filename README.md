@@ -24,6 +24,7 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | 7. Paper accounts, performance page, trade "why" | done |
 | 8. Weekly retrain, model versions, edge banner | done |
 | Extra: trade it myself (manual practice account, Sell now, you vs Kairos) | done |
+| Extra: separate "Kairos trades" and "My practice" pages, trade timelines in money, favorites (star), coin icons, plain-word reports | done |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.
@@ -125,3 +126,9 @@ locally). It can start workflows in this one repo and nothing more.
 ---
 
 Kairos is an analysis tool, not financial advice.
+
+## Credits
+
+Coin icons: [web3icons](https://github.com/0xa3k5/web3icons) (MIT license). They are copied into
+`web/public/coins` at build time by `web/scripts/copy-coin-icons.mjs`, which keeps only plain
+drawings, and are served from this site with a strict Content-Security-Policy.

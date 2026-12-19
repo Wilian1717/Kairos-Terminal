@@ -41,7 +41,7 @@ export default function SettingsForm({
   const [state, action, pending] = useActionState(saveSettings, null);
   return (
     <form action={action} className="flex flex-col gap-5">
-      <Field id="watchlist" label="Coins to watch" hint="Up to 15 coins, separated by commas, like BTC, ETH, SOL. Checked every 4 hours.">
+      <Field id="watchlist" label="Favorite coins" hint="Up to 15 coins, separated by commas, like BTC, ETH, SOL. Kairos checks them every 4 hours. You can also tap the star on any coin.">
         <Input id="watchlist" name="watchlist" defaultValue={watchlist.map((s) => s.replace(/USDT$/, "")).join(", ")} required />
       </Field>
       <div className="grid gap-5 sm:grid-cols-3">

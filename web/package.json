@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "icons": "node scripts/copy-coin-icons.mjs",
+    "predev": "npm run icons",
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run icons && next build",
     "start": "next start",
     "lint": "eslint"
   },
@@ -28,6 +30,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@web3icons/core": "4.0.62",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",

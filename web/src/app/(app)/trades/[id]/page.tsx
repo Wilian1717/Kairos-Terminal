@@ -6,12 +6,14 @@ import type { ChartMarker } from "@/components/chart/price-chart";
 import ChartLoader from "@/components/chart/chart-loader";
 import { Hint } from "@/components/hint";
 import { PageTitle, Panel, Tile } from "@/components/panel";
-import SellButton from "@/components/sell-button";
-import { getMoney, getSnapshots, getTrade } from "@/lib/data";
-import { coin, dateTime, pct, price, riskX, signedPct, timeAgo } from "@/lib/format";
+import OpenTradesLive from "@/components/open-trades-live";
+import { PlanLine, TradeTimeline } from "@/components/trade-story";
+import { getAccounts, getMoney, getSnapshots, getTrade, getTrades } from "@/lib/data";
+import { coin, dateTime, duration, money, pct, price, signedMoney, signedPct, timeAgo } from "@/lib/format";
 import { plainWord } from "@/lib/glossary";
 import { chartEndAfter } from "@/lib/time";
-import type { Call, Level } from "@/lib/types";
+import { tradeMoney } from "@/lib/trade-math";
+import type { Currency, KairosAtEntry, Level, Trade } from "@/lib/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,13 +38,25 @@ const CAUSE: Record<string, string> = {
 };
 
 const FILL: Record<string, string> = {
-  entry: "Buy",
-  stop: "Sell: stop loss",
-  breakeven: "Sell: back at buy price",
-  time: "Sell: 3-day limit",
-  manual: "Sell: you sold",
+  stop: "Stop",
+  breakeven: "Buy price",
+  time: "3 days",
+  manual: "You sold",
 };
-const fillName = (kind: string) => FILL[kind] ?? `Sell: target ${kind.replace("tp", "")}`;
+
+/** For your own trades: Kairos's stop loss and targets at the moment you bought. */
+function KairosPlanNote({ k, trade, m }: { k: KairosAtEntry | null; trade: Trade; m: { currency: Currency; rate: number } }) {
+  const plan = k?.plan ?? (k?.call === "PUMP" && k.stop != null ? { stop: k.stop, tps: k.tps } : null);
+  if (!plan) return null;
+  const list = (tps: number[]) => tps.map((p) => price(p, m.currency, m.rate)).join(", ");
+  return (
+    <p className="rounded-lg bg-raised px-3 py-2 text-xs text-muted-foreground">
+      Kairos&apos;s plan at that moment: stop loss <span className="num">{price(plan.stop, m.currency, m.rate)}</span>, targets{" "}
+      <span className="num">{list(plan.tps)}</span>.
+      {Math.abs(plan.stop / trade.stop - 1) < 0.001 ? " You used the same stop loss." : " You chose your own stop loss."}
+    </p>
+  );
+}
 
 /** "3 h before you bought", measured from the buy time, not from now. */
 function checkedBefore(checked: string, bought: string): string {
@@ -90,7 +104,11 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
   if (!UUID_RE.test(id)) notFound();
   const trade = await getTrade(id);
   if (!trade) notFound();
-  const [snaps, m] = await Promise.all([getSnapshots(id), getMoney()]);
+  const [snaps, m, accounts, siblings] = await Promise.all([getSnapshots(id), getMoney(), getAccounts(), getTrades(trade.account_id, 1000)]);
+  const account = accounts.find((a) => a.id === trade.account_id);
+  const tm = tradeMoney(siblings, account?.start_balance_usd ?? 1000).get(trade.id);
+  const invested = tm?.invested ?? 0;
+  const profit = tm?.profit ?? null;
   const entry = snaps.find((s) => s.kind === "entry")?.data ?? {};
   const exit = snaps.find((s) => s.kind === "exit")?.data ?? null;
   const updates = snaps.filter((s) => s.kind === "update");
@@ -105,12 +123,12 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
     time: Math.floor(new Date(f.time).getTime() / 1000),
     kind: f.kind === "entry" ? "PUMP" : "fill",
     color: f.kind === "entry" ? "#4C8DF6" : f.kind.startsWith("tp") ? "#26A69A" : f.kind === "stop" ? "#EF5350" : "#8A8A8F",
-    text: f.kind === "entry" ? undefined : f.kind.startsWith("tp") ? `T${f.kind.replace("tp", "")}` : fillName(f.kind).replace("Sell: ", ""),
+    text: f.kind === "entry" ? undefined : f.kind.startsWith("tp") ? `T${f.kind.replace("tp", "")}` : (FILL[f.kind] ?? f.kind),
   }));
   const win = (trade.r_multiple ?? 0) > 0;
   const mine = trade.source === "manual";
   // For your own trades: what Kairos said about this coin when you bought
-  const kairos = (entry.kairos ?? null) as { call: Call; confidence: number | null; created_at: string } | null;
+  const kairos = (entry.kairos ?? null) as KairosAtEntry | null;
 
   return (
     <>
@@ -120,27 +138,27 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
           <>
             {mine ? "You bought" : "Kairos bought"} {dateTime(trade.opened_at)}
             {closed ? ` · finished ${dateTime(trade.closed_at)}` : " · still open"} ·{" "}
-            <Link href={mine ? "/paper" : "/performance"} className="hover:text-foreground">
-              {mine ? "Back to practice" : "Back to results"}
+            <Link href={mine ? "/practice" : "/kairos"} className="hover:text-foreground">
+              {mine ? "Back to my practice" : "Back to Kairos trades"}
             </Link>
           </>
         }
-        action={
-          mine && !closed ? <SellButton id={trade.id} requested={!!trade.close_requested_at} size="lg" /> : undefined
-        }
       />
+
+      {!closed && (
+        <div className="mb-4">
+          <OpenTradesLive trades={[trade]} invested={{ [trade.id]: invested }} currency={m.currency} rate={m.rate} canSell={mine} />
+        </div>
+      )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile
-          label={
-            <span className="inline-flex items-center">
-              Result <Hint term="risk" />
-            </span>
-          }
-          value={closed ? riskX(trade.r_multiple) : "Still open"}
+          label="Profit or loss"
+          value={closed ? signedMoney(profit, m.currency, m.rate) : "Still open"}
           tone={closed ? (win ? "up" : "down") : undefined}
+          sub={closed ? `${signedPct(trade.pnl_pct)} on the money used, after fees` : "see the live numbers above"}
         />
-        <Tile label="Profit after fees" value={closed ? signedPct(trade.pnl_pct) : "n/a"} sub="on the money used" />
+        <Tile label="Held for" value={closed && trade.closed_at ? duration(trade.opened_at, trade.closed_at) : "Still open"} sub={`bought ${dateTime(trade.opened_at)}`} />
         {mine ? (
           <Tile
             label="Kairos said"
@@ -157,7 +175,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
             value={pct(trade.confidence, 0)}
           />
         )}
-        <Tile label="Money used" value={pct(trade.size_pct, 0)} sub="of the practice account" />
+        <Tile label="Money in" value={money(invested, m.currency, m.rate)} sub={`${pct(trade.size_pct, 0)} of the practice account`} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
@@ -202,30 +220,15 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
             )}
           </Panel>
 
-          <Panel title="Buys and sells">
-            <table className="num w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted-foreground">
-                  <th className="pb-2 font-normal">Time</th>
-                  <th className="pb-2 font-normal">Action</th>
-                  <th className="pb-2 text-right font-normal">Price</th>
-                  <th className="pb-2 text-right font-normal">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="[&_td]:py-1.5">
-                {trade.fills.map((f, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="text-muted-foreground">{dateTime(f.time)}</td>
-                    <td className="font-sans">{fillName(f.kind)}</td>
-                    <td className="text-right">{price(f.price, m.currency, m.rate)}</td>
-                    <td className="text-right">{pct(f.frac, 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-2 flex items-center text-xs text-muted-foreground">
-              Prices and results include the exchange fee. <Hint term="fees" />
-            </p>
+          <Panel title="Step by step">
+            <div className="flex flex-col gap-4">
+              <PlanLine trade={trade} m={m} />
+              {mine && <KairosPlanNote k={kairos} trade={trade} m={m} />}
+              <TradeTimeline trade={trade} invested={invested} m={m} />
+              <p className="flex items-center text-xs text-muted-foreground">
+                Prices and money include the exchange fee. <Hint term="fees" />
+              </p>
+            </div>
           </Panel>
         </div>
       </div>

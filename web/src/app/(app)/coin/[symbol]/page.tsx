@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { CallBadge } from "@/components/call-badge";
 import ChartLoader from "@/components/chart/chart-loader";
+import { CoinIcon } from "@/components/coin-icon";
+import { FavoriteStar } from "@/components/favorite-star";
 import { PageTitle, Panel } from "@/components/panel";
 import { ReportCard } from "@/components/report-card";
 import RequestButton from "@/components/request-button";
@@ -16,6 +18,7 @@ import {
   getMoney,
   getNews,
   getReportHistory,
+  getSettings,
   getTradesForSymbol,
   kairosMain,
 } from "@/lib/data";
@@ -60,7 +63,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
   const symbol = await symbolFrom(params);
   if (!symbol) notFound();
 
-  const [history, m, model, accounts, balance, trades, dumps] = await Promise.all([
+  const [history, m, model, accounts, balance, trades, dumps, settings] = await Promise.all([
     getReportHistory(symbol, 60),
     getMoney(),
     getActiveModel(),
@@ -68,7 +71,9 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
     getMainBalanceUsd(),
     getTradesForSymbol(symbol),
     getDumpResults(symbol),
+    getSettings(),
   ]);
+  const starred = settings.watchlist.includes(symbol);
   const latest = history[0] ?? null;
   const news = latest ? await getNews(latest.id) : [];
   const main = kairosMain(accounts);
@@ -78,7 +83,20 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
 
   return (
     <>
-      <PageTitle title={`${coin(symbol)} / USDT`} sub="The chart, the latest call and every past call for this coin." />
+      <PageTitle
+        title={
+          <span className="flex items-center gap-2.5">
+            <CoinIcon symbol={symbol} size={28} />
+            {coin(symbol)} <span className="text-muted-foreground">/ USDT</span>
+            <FavoriteStar symbol={symbol} starred={starred} />
+          </span>
+        }
+        sub={
+          starred
+            ? "One of your favorites: Kairos checks it every 4 hours. The chart, the latest call and every past call."
+            : "Tap the star to add it to your favorites, so Kairos checks it every 4 hours. The chart, the latest call and every past call."
+        }
+      />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Panel className="min-w-0">
           <ChartLoader
@@ -98,6 +116,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
               rate={m.rate}
               balanceUsd={balance}
               edgeProven={model?.edge_status === "proven"}
+              starred={starred}
               pausedUntil={pausedUntil}
             />
           ) : (

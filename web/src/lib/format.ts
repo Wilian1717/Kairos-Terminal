@@ -106,3 +106,26 @@ export function coin(symbol: string): string {
 export function words(tag: string | null | undefined): string {
   return (tag ?? "").replace(/_/g, " ");
 }
+
+/** Money with a + or - sign, for profits and losses. */
+export function signedMoney(usd: number | null | undefined, currency: Currency, rate: number): string {
+  if (usd == null || Number.isNaN(usd)) return "n/a";
+  const s = money(Math.abs(usd), currency, rate);
+  if (Math.abs(usd) < 0.005) return s;
+  return (usd > 0 ? "+" : "-") + s;
+}
+
+/** How long between two times, like "18 h" or "2 days 4 h". */
+export function duration(fromIso: string, toIso: string): string {
+  const mins = Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 60000));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  if (h < 48) return `${h} h${mins % 60 && h < 10 ? ` ${mins % 60} min` : ""}`;
+  return `${Math.floor(h / 24)} days ${h % 24} h`;
+}
+
+/** An amount of coins, like "4.9901". */
+export function coins(n: number): string {
+  const d = n >= 1000 ? 0 : n >= 1 ? 4 : 6;
+  return n.toLocaleString("en-US", { maximumFractionDigits: d });
+}

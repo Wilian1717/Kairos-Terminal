@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { SYMBOL_RE, getAccounts, getFx, getOpenTrades, myAccount } from "@/lib/data";
+import { DEFAULT_WATCHLIST, SYMBOL_RE, getAccounts, getFx, getOpenTrades, myAccount } from "@/lib/data";
 import { dispatchWorkflow } from "@/lib/dispatch";
 import { money, price } from "@/lib/format";
 import { getLivePrice } from "@/lib/market";
@@ -96,8 +96,31 @@ export async function createAccount(_prev: FormState, form: FormData): Promise<F
   const usd = currency === "IDR" ? balance / rate : balance;
   const { error } = await supabase.from("paper_accounts").insert({ name, start_balance_usd: usd, risk_pct: risk });
   if (error) return { ok: false, message: "Could not create: " + error.message };
-  revalidatePath("/paper");
+  revalidatePath("/kairos");
   return { ok: true, message: `Made "${name}". It starts trading from the next PUMP call.` };
+}
+
+/** Star or unstar a coin. Favorites are the watchlist: the dashboard list and
+ *  the coins Kairos checks every 4 hours. */
+export async function toggleFavorite(symbol: string): Promise<{ ok: boolean; message: string }> {
+  const { supabase, userId } = await requireUser();
+  if (!SYMBOL_RE.test(symbol)) return { ok: false, message: "Unknown coin." };
+  const { data } = await supabase.from("settings").select("watchlist").maybeSingle();
+  const current: string[] = (data?.watchlist as string[] | undefined) ?? DEFAULT_WATCHLIST;
+  let next: string[];
+  if (current.includes(symbol)) {
+    if (current.length <= 1) return { ok: false, message: "Keep at least one favorite." };
+    next = current.filter((s) => s !== symbol);
+  } else {
+    if (current.length >= 15) return { ok: false, message: "15 favorites at most. Remove one first." };
+    next = [...current, symbol];
+  }
+  const { error } = await supabase
+    .from("settings")
+    .upsert({ owner_id: userId, watchlist: next, updated_at: new Date().toISOString() }, { onConflict: "owner_id" });
+  if (error) return { ok: false, message: "Could not save: " + error.message };
+  revalidatePath("/", "layout");
+  return { ok: true, message: current.includes(symbol) ? "Removed." : "Added." };
 }
 
 // ---------------------------------------------------------------- your own practice trades
@@ -201,7 +224,16 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
     taken_at: openedAt,
     data: {
       kairos: rep
-        ? { report_id: rep.id, call: rep.call, confidence: rep.confidence, created_at: rep.created_at, stop: rep.stop_loss, tps: rep.tps.map((t) => t.price) }
+        ? {
+            report_id: rep.id,
+            call: rep.call,
+            confidence: rep.confidence,
+            created_at: rep.created_at,
+            stop: rep.stop_loss,
+            tps: rep.tps.map((t) => t.price),
+            // Kairos's stop loss and targets for a buy at that moment (any call)
+            plan: rep.plan ?? (rep.call === "PUMP" && rep.stop_loss != null ? { stop: rep.stop_loss, tps: rep.tps.map((t) => t.price) } : null),
+          }
         : null,
       features: ind,
       levels: rep?.levels ?? null,
@@ -217,7 +249,7 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
       news,
     },
   });
-  revalidatePath("/paper");
+  revalidatePath("/practice");
   redirect(`/trades/${row.id}`);
 }
 
@@ -239,7 +271,7 @@ export async function sellManualTrade(_prev: FormState, form: FormData): Promise
   // Ask the worker to do it now. If that fails, the hourly check still sells at this moment's price.
   const status = await dispatchWorkflow("paper.yml").catch(() => null);
   revalidatePath(`/trades/${id}`);
-  revalidatePath("/paper");
+  revalidatePath("/practice");
   return {
     ok: true,
     message:
@@ -254,7 +286,7 @@ export async function toggleAccount(form: FormData) {
   const id = String(form.get("id") ?? "");
   const status = form.get("status") === "active" ? "paused" : "active";
   await supabase.from("paper_accounts").update({ status }).eq("id", id);
-  revalidatePath("/paper");
+  revalidatePath("/kairos");
 }
 
 export async function signOut() {

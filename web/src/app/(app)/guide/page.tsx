@@ -88,12 +88,12 @@ export default function GuidePage() {
       <Panel title="How practice trading works">
         <Steps
           items={[
-            "Every 4 hours Kairos checks your coins. When a coin gets PUMP, it pretend-buys right away.",
+            "Every 4 hours Kairos checks your favorite coins (the ones with a star ☆; find more with Search coin). When a coin gets PUMP, it pretend-buys right away.",
             "Every hour it checks the price and pretend-sells pieces when a target or the stop loss is reached.",
             "After 3 days it sells whatever is left.",
             "Fees are included, so the results are like the real thing.",
             <>
-              Results appear on the <Link href="/performance" className="text-gold hover:underline">Results</Link> page. Click any
+              Results appear on the <Link href="/kairos" className="text-gold hover:underline">Kairos trades</Link> page. Click any
               trade to see why it won or lost.
             </>,
             "The Analyze button never opens a practice trade. Otherwise you could press it until it said PUMP, and the test wouldn't be fair.",
@@ -109,14 +109,14 @@ export default function GuidePage() {
         <Steps
           items={[
             <>
-              On the <Link href="/paper" className="text-gold hover:underline">Practice</Link> page, start your own practice
+              On the <Link href="/practice" className="text-gold hover:underline">My practice</Link> page, start your own practice
               account. It is separate from Kairos&apos;s.
             </>,
-            "On any coin's report, press \"Trade it myself\". When Kairos says PUMP, its stop loss and targets are filled in for you. Change them if you like.",
+            "On any coin's report, press \"Trade it myself\". Kairos's suggested stop loss and targets are filled in for you, whatever it said. Change them if you like; \"Use Kairos's plan\" puts them back.",
             "Pick how much pretend money to put in. The page shows how much you would lose if the stop loss is hit. Most traders keep that to 1% or 2% of their money.",
             "You buy at the price of the moment you press the button. Every hour Kairos checks your stop loss and targets, with the same rules and fees as its own trades.",
             "Your trades have no time limit. Press \"Sell now\" whenever you want out.",
-            "The Practice page shows you vs Kairos. After 30 finished trades each, you can start to see who does better.",
+            "The My practice page shows you vs Kairos, and whether following Kairos helped you. After 30 finished trades each, you can start to see who does better.",
           ]}
         />
       </Panel>

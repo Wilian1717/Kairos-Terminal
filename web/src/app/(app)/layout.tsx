@@ -1,4 +1,5 @@
 import { LogOut } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import AnalyzeButton from "@/components/analyze-button";
@@ -8,13 +9,17 @@ import Search from "@/components/search";
 import { LastRun } from "@/components/shell/last-run";
 import { Logo } from "@/components/shell/logo";
 import NavLinks from "@/components/shell/nav-links";
-import { getLastRuns, getMainBalanceUsd, getMoney, getSettings } from "@/lib/data";
+import { getAccounts, getLastRuns, getMoney, getSettings, kairosMain, myAccount } from "@/lib/data";
 import { dateOnly, money } from "@/lib/format";
 
 import { signOut } from "./actions";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const [settings, m, balance, runs] = await Promise.all([getSettings(), getMoney(), getMainBalanceUsd(), getLastRuns()]);
+  const [settings, m, accounts, runs] = await Promise.all([getSettings(), getMoney(), getAccounts(), getLastRuns()]);
+  // Top bar: your own practice money if you have an account, else Kairos's
+  const chipAcc = myAccount(accounts) ?? kairosMain(accounts);
+  const chipMine = chipAcc?.kind === "manual";
+  const balance = chipAcc ? chipAcc.start_balance_usd * chipAcc.equity_multiplier : 1000;
   const fxNote = m.fxDate
     ? `1 USD = Rp ${m.rate.toLocaleString("en-US")} (Bank Indonesia, ${dateOnly(m.fxDate)})`
     : "USD to IDR rate not loaded yet";
@@ -40,7 +45,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="md:hidden">
           <Logo compact />
         </div>
-        <Search watchlist={settings.watchlist} />
+        <Search watchlist={settings.watchlist} currency={m.currency} rate={m.rate} />
         <div className="hidden lg:block">
           <LastRun runs={runs} compact />
         </div>
@@ -48,10 +53,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={null}>
             <AnalyzeButton fallback={settings.watchlist[0] ?? "BTCUSDT"} />
           </Suspense>
-          <span className="num hidden rounded-lg bg-raised px-3 py-1.5 text-xs sm:inline" title="Your practice account (pretend money)">
-            <span className="text-muted-foreground">Practice </span>
+          <Link
+            href={chipMine ? "/practice" : "/kairos"}
+            className="num hidden rounded-lg bg-raised px-3 py-1.5 text-xs hover:text-gold sm:inline"
+            title={chipMine ? "Your practice money (pretend)" : "Kairos's practice money (pretend)"}
+          >
+            <span className="text-muted-foreground">{chipMine ? "My practice " : "Kairos "}</span>
             {money(balance, m.currency, m.rate)}
-          </span>
+          </Link>
           <CurrencyToggle currency={m.currency} fxNote={fxNote} />
         </div>
       </header>
