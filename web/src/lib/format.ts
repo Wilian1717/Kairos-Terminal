@@ -7,10 +7,15 @@ export const TIME_ZONE = "Asia/Jakarta"; // times are shown in WIB
 
 function decimalsFor(usd: number): number {
   const a = Math.abs(usd);
-  if (a >= 1000) return 2;
-  if (a >= 1) return a >= 100 ? 2 : 3;
+  if (a >= 10) return 2;
+  if (a >= 1) return 3;
   if (a >= 0.01) return 4;
   return 6;
+}
+
+/** Smallest price step worth showing, for chart price scales. */
+export function priceStep(usd: number): number {
+  return 10 ** -decimalsFor(usd);
 }
 
 /** A coin price, converted to IDR when that is the chosen currency. */

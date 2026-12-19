@@ -18,7 +18,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 
-import { plain } from "@/lib/format";
+import { plain, priceStep } from "@/lib/format";
 import { INTERVAL_SECONDS, ema, fetchCandles, rsi, type Candle } from "@/lib/indicators";
 import type { Currency } from "@/lib/types";
 
@@ -64,6 +64,11 @@ const INTERVALS = ["15m", "1h", "4h", "1d"] as const;
 
 const ts = (s: number) => s as UTCTimestamp;
 
+/** Price labels in USD or IDR. Only the candles use it: volume and RSI are not money. */
+function setPriceFormat(s: ISeriesApi<"Candlestick">, minMove: number, currency: Currency, rate: number) {
+  s.applyOptions({ priceFormat: { type: "custom", minMove, formatter: (p: number) => plain(p, currency, rate) } });
+}
+
 export default function PriceChart({
   symbol,
   levels,
@@ -75,6 +80,8 @@ export default function PriceChart({
   live = true,
 }: PriceChartProps) {
   const box = useRef<HTMLDivElement>(null);
+  const money = useRef({ currency, rate }); // latest values, for the candle effect
+  const minMove = useRef(0.01); // smallest price step on the axis
   const chartRef = useRef<IChartApi | null>(null);
   const series = useRef<{
     candles: ISeriesApi<"Candlestick">;
@@ -105,7 +112,6 @@ export default function PriceChart({
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "rgba(255,255,255,0.08)" },
       timeScale: { borderColor: "rgba(255,255,255,0.08)", timeVisible: true, secondsVisible: false },
-      localization: { priceFormatter: (p: number) => plain(p, currency, rate) },
     });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: COLORS.up,
@@ -114,7 +120,13 @@ export default function PriceChart({
       wickUpColor: COLORS.up,
       wickDownColor: COLORS.down,
     });
-    const volume = chart.addSeries(HistogramSeries, { priceScaleId: "", priceFormat: { type: "volume" } });
+    setPriceFormat(candles, minMove.current, currency, rate);
+    const volume = chart.addSeries(HistogramSeries, {
+      priceScaleId: "",
+      priceFormat: { type: "volume" },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     const ema20 = chart.addSeries(LineSeries, {
       color: COLORS.ema20,
@@ -151,7 +163,8 @@ export default function PriceChart({
   }, []);
 
   useEffect(() => {
-    chartRef.current?.applyOptions({ localization: { priceFormatter: (p: number) => plain(p, currency, rate) } });
+    money.current = { currency, rate };
+    if (series.current) setPriceFormat(series.current.candles, minMove.current, currency, rate);
   }, [currency, rate]);
 
   // Level lines from the latest report
@@ -214,6 +227,9 @@ export default function PriceChart({
       ms.sort((a, b) => (a.time as number) - (b.time as number));
       s.markers.setMarkers(ms);
       if (fitRange) {
+        // Decimals follow the coin's price: 2 for BTC, 4 for XRP, 6 for tiny coins
+        minMove.current = priceStep(data[data.length - 1].close);
+        setPriceFormat(s.candles, minMove.current, money.current.currency, money.current.rate);
         const n = data.length;
         chartRef.current?.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VISIBLE[interval]), to: n + 2 });
       }
