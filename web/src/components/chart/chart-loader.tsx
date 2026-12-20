@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 
+import LivePrice from "./live-price";
 import type { PriceChartProps } from "./price-chart";
 
 // The chart library only works in the browser and is fairly big, so it loads
@@ -17,5 +18,12 @@ const PriceChart = dynamic(() => import("./price-chart"), {
 });
 
 export default function ChartLoader(props: PriceChartProps) {
-  return <PriceChart {...props} />;
+  // Live charts get the big price on top; a finished trade's chart shows the past only
+  const live = props.live !== false && !props.endTime;
+  return (
+    <div className="flex flex-col gap-4">
+      {live && <LivePrice symbol={props.symbol} currency={props.currency} rate={props.rate} />}
+      <PriceChart {...props} />
+    </div>
+  );
 }

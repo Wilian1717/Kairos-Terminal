@@ -37,6 +37,15 @@ export function money(usd: number | null | undefined, currency: Currency, rate: 
   return "$" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** A big amount, short, like $136.61M or Rp 2.24T (24-hour volume). */
+export function compactMoney(usd: number | null | undefined, currency: Currency, rate: number): string {
+  if (usd == null || Number.isNaN(usd)) return "n/a";
+  const v = currency === "IDR" ? usd * rate : usd;
+  const unit = currency === "IDR" ? "Rp " : "$";
+  const [div, suffix] = v >= 1e12 ? [1e12, "T"] : v >= 1e9 ? [1e9, "B"] : v >= 1e6 ? [1e6, "M"] : v >= 1e3 ? [1e3, "K"] : [1, ""];
+  return unit + (v / div).toLocaleString("en-US", { minimumFractionDigits: suffix ? 2 : 0, maximumFractionDigits: 2 }) + suffix;
+}
+
 /** Plain number with fixed decimals (for chart labels). */
 export function plain(usd: number, currency: Currency, rate: number): string {
   if (currency === "IDR") {
