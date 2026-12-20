@@ -6,9 +6,10 @@ import { Hint } from "@/components/hint";
 import { KairosTabs } from "@/components/kairos-tabs";
 import OpenTradesLive from "@/components/open-trades-live";
 import { PageTitle, Panel, Tile } from "@/components/panel";
+import { gradeSummary } from "@/components/live-report-card";
 import { CoinSummary, TradeRow } from "@/components/trade-story";
 import { MIN_TRADES, StatTiles, TooEarly } from "@/components/trade-stats";
-import { getAccounts, getMoney, getMonthlySummaries, getNewsBrakes, getPerformance, getTrades } from "@/lib/data";
+import { getAccounts, getCheckGrades, getMoney, getMonthlySummaries, getNewsBrakes, getPerformance, getTrades } from "@/lib/data";
 import { coin, dateOnly, dateTime, money, pct, riskX, signedPct } from "@/lib/format";
 import { plainWord, type TermKey } from "@/lib/glossary";
 import { isFuture } from "@/lib/time";
@@ -75,12 +76,15 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
   }
   const account = accounts.find((a) => a.id === sp.account) ?? accounts[0];
   const coinFilter = typeof sp.coin === "string" && /^[A-Z0-9]{2,15}USDT$/.test(sp.coin) ? sp.coin : null;
-  const [snap, trades, summaries, brakes] = await Promise.all([
+  const [snap, trades, summaries, brakes, grades] = await Promise.all([
     getPerformance(account.id),
     getTrades(account.id, 1000),
     getMonthlySummaries(account.id),
     getNewsBrakes(),
+    getCheckGrades(),
   ]);
+  const card = gradeSummary(grades);
+  const pump = card.byCall.PUMP;
   const brakesDone = brakes.filter((b) => b.outcome);
   const avoided = brakesDone.filter((b) => b.outcome === "loss_avoided").length;
   const missed = brakesDone.filter((b) => b.outcome === "win_missed").length;
@@ -156,6 +160,27 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
               : brakes.length
                 ? "results show up about 16 hours later"
                 : "bad news hasn't stopped a buy yet"
+          }
+        />
+        <Tile
+          label={
+            <span className="inline-flex items-center">
+              Report card <Hint term="reportCard" />
+            </span>
+          }
+          value={card.total ? `${card.total.toLocaleString("en-US")} ${card.total === 1 ? "check" : "checks"}` : "None yet"}
+          sub={
+            <>
+              {pump.n
+                ? `after PUMP: up first ${Math.round(pump.n * pump.up)} of ${pump.n}`
+                : card.total
+                  ? "no PUMP marked yet"
+                  : "marked 20 hours after each check"}
+              {" · "}
+              <Link href="/kairos/tests#report-card" className="text-gold hover:underline">
+                See all
+              </Link>
+            </>
           }
         />
       </div>

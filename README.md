@@ -30,6 +30,7 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | Extra: news brake (big bad news turns PUMP into SKIP, scored afterwards) | done |
 | Extra: hot coins (news + volume, hourly, top 5, 24-hour scoreboard) | done |
 | Extra: Supabase timer for the workflows (GitHub's own schedule is unreliable) | done, needs the token in Supabase Vault, see below |
+| Extra: live report card (every regular check marked 16 hours later by the hourly job, next to the tests) | done |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.

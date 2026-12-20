@@ -321,6 +321,19 @@ export interface ModelVersion {
   metrics: Partial<BacktestResult>;
 }
 
+/** One row of the live report card: graded regular checks, per call and "chance of up" group. */
+export interface CheckGrade {
+  call: Call;
+  /** 0: under 30%, 1: 30-40%, 2: 40-50%, 3: 50-55%, 4: 55-60%, 5: 60% or more */
+  bucket: number;
+  n: number;
+  predicted: number;
+  went_up: number;
+  went_down: number;
+  first_at: string;
+  last_at: string;
+}
+
 export interface Run {
   id: string;
   workflow: string;

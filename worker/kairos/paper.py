@@ -4,7 +4,8 @@
 2. Replay every open paper trade on closed 1h candles (same rules as the backtest).
 3. On exit: cause tags + a short AI "why".
 4. Loss-limit pause and equity per account.
-5. Score DUMP warnings and news brakes whose horizon has passed.
+5. Score DUMP warnings and news brakes whose horizon has passed, and mark every
+   regular check 16 hours later (the live report card).
 6. Save a performance snapshot (so pages load fast) and a heartbeat.
 7. The hot coins list, and its 24-hour scoreboard.
 Also: USD/IDR rate once a day, a monthly AI summary, and small clean-ups.
@@ -17,6 +18,7 @@ import pandas as pd
 
 from kairos import ai, config, hot, http, safety
 from kairos.analyze import ensure_accounts, ensure_settings, load_active_model
+from kairos.data.history import INTERVAL_HOURS
 from kairos.data.market import get_provider
 from kairos.db import DB, now_iso
 from kairos.labels import triple_barrier
@@ -264,17 +266,18 @@ def monthly_summary(db: DB, acc: dict, trades: list[dict]) -> None:
 
 # ---------------------------------------------------------------- DUMP warnings (6.7) and news brakes
 
-def barrier_label(provider, w: dict, now: pd.Timestamp) -> float | None:
+def barrier_label(provider, w: dict, now: pd.Timestamp, candles: pd.DataFrame | None = None) -> float | None:
     """After a call: did the price rise 1R first (+1), fall 1R first (-1) or neither (0)?
-    R = 1.5 x ATR at the call, the same rule as the model's labels. None = not over yet."""
+    R = 1.5 x ATR at the call, the same rule as the model's labels. None = not over yet.
+    candles: 1h candles already loaded for this coin (from before the call), to save requests."""
     start = ts(w["candle_close"])
     end = start + pd.Timedelta(hours=w["horizon_hours"])
     if end > now:
         return None  # horizon not over yet
-    c = provider.klines_since(w["symbol"], "1h", start)
-    c = c[c.index < end]
-    if c.empty:
-        return None
+    c = candles if candles is not None else provider.klines_since(w["symbol"], "1h", start)
+    c = c[(c.index >= start) & (c.index < end)]
+    if c.empty or c.index[-1] < end - pd.Timedelta(hours=2):
+        return None  # the candles stop before the end: wait, a "neither" now could be wrong
     high = np.r_[w["entry"], c["high"].to_numpy()]
     low = np.r_[w["entry"], c["low"].to_numpy()]
     close = np.r_[w["entry"], c["close"].to_numpy()]
@@ -309,6 +312,42 @@ def resolve_news_brakes(db: DB) -> int:
     return done
 
 
+def grade_checks(db: DB) -> int:
+    """The live report card: mark every regular check once its 16 hours are over.
+
+    outcome 1 = the price rose 1R first, -1 = it fell 1R first, 0 = neither. Only
+    regular (scheduled) checks count: a check you asked for repeats a regular one,
+    and counting it twice would skew the card.
+    """
+    provider = get_provider()
+    now = pd.Timestamp.now(tz="UTC")
+    rows = db.select("reports", {"scheduled": "eq.true", "low_liquidity": "eq.false", "graded_at": "is.null",
+                                 "p_up": "not.is.null", "atr": "not.is.null", "entry": "not.is.null"},
+                     select="id,symbol,interval,candle_time,entry,atr,horizon_hours",
+                     order="candle_time.asc", limit=500)
+    due: dict[str, list[tuple[dict, pd.Timestamp, int]]] = {}
+    for r in rows:
+        close = ts(r["candle_time"]) + pd.Timedelta(hours=INTERVAL_HOURS.get(r["interval"], 4))
+        horizon = r.get("horizon_hours") or config.HORIZON_HOURS_BY_INTERVAL.get(r["interval"], 16)
+        if close + pd.Timedelta(hours=horizon) <= now:
+            due.setdefault(r["symbol"], []).append((r, close, horizon))
+    done = 0
+    for symbol, items in due.items():
+        # One download per coin for all its checks (they are in time order)
+        candles = provider.klines_since(symbol, "1h", items[0][1])
+        for r, close, horizon in items:
+            w = {"symbol": symbol, "candle_close": close.isoformat(), "horizon_hours": horizon,
+                 "entry": r["entry"], "atr": r["atr"]}
+            label = barrier_label(provider, w, now, candles)
+            if label is None and now - close < pd.Timedelta(days=3):
+                continue  # candles not available yet: try again next hour
+            # After 3 days without candles (coin delisted?) it is closed without a mark
+            db.update("reports", {"id": f"eq.{r['id']}"},
+                      {"outcome": None if label is None else int(label), "graded_at": now_iso()})
+            done += 1
+    return done
+
+
 # ---------------------------------------------------------------- run
 
 def cleanup(db: DB) -> None:
@@ -337,6 +376,10 @@ def run() -> int:
         update_accounts(db, settings, db.select("paper_accounts", order="created_at.asc"))
         details["dump_resolved"] = resolve_dump_warnings(db)
         details["brakes_resolved"] = resolve_news_brakes(db)
+        try:  # the report card is extra: a failure here must not fail the trade check
+            details["checks_graded"] = grade_checks(db)
+        except Exception as e:
+            details["grade_error"] = f"{type(e).__name__}: {str(e)[:200]}"
         try:  # the hot list is extra: a failure here must not fail the trade check
             model, model_row = load_active_model(db)
             details["hot"] = hot.build(db, get_provider(), model, model_row, settings.get("risk_pct", config.RISK_PCT))

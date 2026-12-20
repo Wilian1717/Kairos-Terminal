@@ -101,6 +101,10 @@ export const GLOSSARY = {
     word: "Honest chances",
     text: "When Kairos says 60%, the price should really go up about 60% of the time. This table checks that on past prices.",
   },
+  reportCard: {
+    word: "Report card",
+    text: "16 hours after every regular check, Kairos looks at what the price really did. Up first: it rose by one step before it fell by one step. Down first: the other way round. One step is 1.5 times the coin's usual 4-hour move, the same rule as in its tests, so real life can be compared with the tests. A good PUMP goes up first more often than down first.",
+  },
   btcMood: {
     word: "Bitcoin's mood",
     text: "Whether Bitcoin itself was rising, falling or flat. Most coins follow Bitcoin, so this matters a lot.",

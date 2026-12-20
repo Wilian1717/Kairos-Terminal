@@ -6,14 +6,17 @@ export function Panel({
   action,
   children,
   className = "",
+  id,
 }: {
   title?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** For links that jump to this card (#id). scroll-mt keeps it below the sticky top bar. */
+  id?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-border bg-card p-4 md:p-5 ${className}`}>
+    <section id={id} className={`scroll-mt-20 rounded-xl border border-border bg-card p-4 md:p-5 ${className}`}>
       {(title || action) && (
         <div className="mb-4 flex items-center justify-between gap-3">
           {title && <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>}

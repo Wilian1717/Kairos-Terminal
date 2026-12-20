@@ -146,6 +146,10 @@ export default function GuidePage() {
             money than following the calls.
           </li>
           <li>Practice for at least a month and wait for 30 or more finished practice trades.</li>
+          <li>
+            Look at the <strong>Live report card</strong> (Kairos trades, then Tests and report card). After about 500 marked
+            checks it shows if Kairos&apos;s chances hold up in real life, not only in tests on past prices.
+          </li>
           <li>Never put in money you can&apos;t afford to lose. Kairos is an analysis tool, not financial advice.</li>
         </ul>
       </Panel>

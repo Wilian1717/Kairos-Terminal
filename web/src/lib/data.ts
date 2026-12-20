@@ -7,6 +7,7 @@ import type {
   Account,
   KairosAtEntry,
   BacktestRun,
+  CheckGrade,
   Currency,
   HotList,
   HotPick,
@@ -208,6 +209,13 @@ export const getActiveModel = cache(async (): Promise<ModelVersion | null> => {
     .limit(1)
     .maybeSingle();
   return (data as ModelVersion | null) ?? null;
+});
+
+/** The live report card: a few totals rows, made by the database from every marked check. */
+export const getCheckGrades = cache(async (): Promise<CheckGrade[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("check_grades").select("*");
+  return (data as CheckGrade[] | null) ?? [];
 });
 
 export const getModelVersions = cache(async (): Promise<ModelVersion[]> => {

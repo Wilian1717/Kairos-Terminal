@@ -1,14 +1,22 @@
 import { BacktestResults, Label } from "@/components/backtest-results";
 import { KairosTabs } from "@/components/kairos-tabs";
 import { PageTitle, Panel } from "@/components/panel";
+import { LiveReportCard } from "@/components/live-report-card";
 import RequestButton from "@/components/request-button";
-import { getAccounts, getBacktests, getModelVersions, getMoney, kairosMain } from "@/lib/data";
+import { getAccounts, getBacktests, getCheckGrades, getModelVersions, getMoney, kairosMain } from "@/lib/data";
 import { dateTime, riskX, signedPct } from "@/lib/format";
 
-export const metadata = { title: "Tests on past prices · Kairos" };
+export const metadata = { title: "Tests and report card · Kairos" };
 
 export default async function KairosTestsPage() {
-  const [accounts, m, backtests, models] = await Promise.all([getAccounts(), getMoney(), getBacktests(6), getModelVersions()]);
+  const [accounts, m, backtests, models, grades] = await Promise.all([
+    getAccounts(),
+    getMoney(),
+    getBacktests(6),
+    getModelVersions(),
+    getCheckGrades(),
+  ]);
+  const active = models.find((v) => v.active) ?? null;
   const main = kairosMain(accounts);
   const latest = backtests[0] ?? null;
 
@@ -16,11 +24,16 @@ export default async function KairosTestsPage() {
     <>
       <PageTitle
         title="Kairos trades"
-        sub="How Kairos would have done if it had followed its own calls in past years. A quick way to see if it has any skill."
+        sub="How Kairos's checks really turned out, and how it would have done if it had followed its own calls in past years. A quick way to see if it has any skill."
       />
       <KairosTabs active="tests" />
 
+      <Panel id="report-card" title={<Label text="Live report card" term="reportCard" />}>
+        <LiveReportCard grades={grades} calibration={active?.metrics?.calibration} />
+      </Panel>
+
       <Panel
+        className="mt-4"
         title={<Label text="Test on past prices" term="backtest" />}
         action={<RequestButton kind="backtest" label="Run a test" variant="outline" />}
       >

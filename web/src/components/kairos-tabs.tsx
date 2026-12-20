@@ -14,7 +14,7 @@ export function KairosTabs({ active }: { active: "trades" | "tests" }) {
   return (
     <nav className="mb-4 flex gap-1" aria-label="Kairos trades sections">
       {tab("/kairos", "Live trades", active === "trades")}
-      {tab("/kairos/tests", "Tests on past prices", active === "tests")}
+      {tab("/kairos/tests", "Tests and report card", active === "tests")}
     </nav>
   );
 }
