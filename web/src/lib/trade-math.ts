@@ -38,8 +38,9 @@ export interface Step {
 /** Each buy and sell of a trade, in money. */
 export function tradeSteps(trade: Trade, invested: number): { steps: Step[]; coins: number; costPerCoin: number } {
   const entry = trade.fills.find((f) => f.kind === "entry");
-  // Fill prices already include slippage; fee is per coin bought (frac 1)
-  const costPerCoin = entry ? entry.price + entry.fee : trade.entry * (1 + SLIPPAGE) * (1 + FEE_RATE);
+  // Fill prices already include slippage (none for a "buy at a price" order); fee is per coin bought (frac 1)
+  const slip = trade.entry_kind === "limit" ? 0 : SLIPPAGE;
+  const costPerCoin = entry ? entry.price + entry.fee : trade.entry * (1 + slip) * (1 + FEE_RATE);
   const total = invested / costPerCoin;
   const steps = trade.fills.map((f) => {
     if (f.kind === "entry") return { fill: f, coins: total, money: invested, profit: null };

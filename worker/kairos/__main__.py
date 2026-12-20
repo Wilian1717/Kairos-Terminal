@@ -32,6 +32,7 @@ def main() -> int:
     bt.add_argument("--params", default=None, help="JSON with the options above (from the website)")
     bt.add_argument("--request-id", default=None, help="analysis_requests row to update")
     bt.add_argument("--save-db", action="store_true", help="store the result in backtest_runs")
+    bt.add_argument("--rolling", action="store_true", help="hourly calls on rolling 4h candles (test)")
 
     an = sub.add_parser("analyze", help="analyze the watchlist or one coin")
     an.add_argument("--symbol", default=None)
@@ -69,7 +70,7 @@ def run_backtest(args) -> int:
     opts = dict(symbols=symbols, interval=interval, start=p.get("start") or args.start or config.HISTORY_START,
                 first_test=p.get("first_test") or args.first_test, last_test=p.get("last_test") or args.last_test)
     if not (args.save_db or args.request_id):
-        print(backtest.to_markdown(backtest.run(**opts)))
+        print(backtest.to_markdown(backtest.run(**opts, rolling=args.rolling)))
         return 0
 
     from kairos.db import DB, now_iso

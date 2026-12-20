@@ -121,6 +121,26 @@ export const GLOSSARY = {
     word: "Fees",
     text: "Every buy and sell pays the exchange a 0.1% fee, and the price you get is usually a little worse than the screen price. All results include both.",
   },
+  buyAtPrice: {
+    word: "Buy at a price",
+    text: "An order that waits. You pick a price below the price now, and it buys only if the price falls to yours before the order ends. If it never gets there, nothing is bought. Your money is set aside while it waits.",
+  },
+  hotCoins: {
+    word: "Hot coins",
+    text: "Big coins that are in several news stories today and are traded much more than usual. Hot means people are paying attention, not that the price will go up.",
+  },
+  newsBrake: {
+    word: "News brake",
+    text: "A safety rule. If big bad news about a coin came out in the last day, like a hack or a ban, Kairos turns a PUMP into SKIP and waits. It counts each time whether waiting avoided a loss or missed a win.",
+  },
+  nextCheck: {
+    word: "Next check",
+    text: "Kairos reads 4-hour bars, so its answer can only change when one closes: 07:00, 11:00, 15:00, 19:00, 23:00 and 03:00 WIB. Favorites are checked a few minutes after each. Other coins are checked when you open them on the Trade it myself page or press Check again.",
+  },
+  replan: {
+    word: "Plan for another price",
+    text: "When the price has moved since Kairos's check, or when you buy at a price, the website applies Kairos's own stop loss and target rules to that price. It is not a new check: PUMP, SKIP or DUMP is still the answer from the last check.",
+  },
 } satisfies Record<string, Term>;
 
 export type TermKey = keyof typeof GLOSSARY;

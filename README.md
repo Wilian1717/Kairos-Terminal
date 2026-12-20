@@ -25,6 +25,11 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | 8. Weekly retrain, model versions, edge banner | done |
 | Extra: trade it myself (manual practice account, Sell now, you vs Kairos) | done |
 | Extra: separate "Kairos trades" and "My practice" pages, trade timelines in money, favorites (star), coin icons, plain-word reports | done |
+| Extra: Trade it myself with Kairos's full check, auto check when out of date, "Check again", big-move warning, plan for the price now | done |
+| Extra: "Buy at a price" orders (filled on 1-minute candles, cancel any time, money set aside) | done |
+| Extra: news brake (big bad news turns PUMP into SKIP, scored afterwards) | done |
+| Extra: hot coins (news + volume, hourly, top 5, 24-hour scoreboard) | done |
+| Extra: Supabase timer for the workflows (GitHub's own schedule is unreliable) | done, needs the token in Supabase Vault, see below |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.
@@ -39,7 +44,11 @@ Out-of-sample walk-forward backtest, Aug 2022 to Dec 2026, BTC ETH SOL BNB XRP,
 | 4h candles, sigmoid calibration (in use) | 17 | 47% | -0.09R | -1.3% | 6.6% |
 | 4h candles, isotonic calibration | 82 | 52% | -0.16R | -12.0% | 13.6% |
 | 1h candles, isotonic calibration | 37 | 19% | -0.86R | -17.6% | 17.6% |
+| 4h model, a call every hour (`backtest --rolling`) | 78 | 47% | -0.20R | -12.6% | 17.8% |
 | Buy and hold, same coins | | | | +92.4% | 65.7% |
+
+The rolling test asks whether checking every hour (instead of every 4 hours)
+would help. It made more trades but did worse, so Kairos stays on 4-hour checks.
 
 Verdict: **no proven edge yet**. The site shows this banner until a backtest
 has 30+ trades, an average result above 0 and beats buy and hold after fees.
@@ -50,10 +59,15 @@ Most of the time the right call is SKIP, and the site says so.
 ```
 GitHub Actions (Python worker, free)        Supabase (free)           Vercel (free)
   analyze  every 4h + Analyze button  --->  reports, news       <---  Next.js website
-  paper    every hour                 --->  paper trades               (login, chart,
-  retrain  every Monday               --->  model versions             report card,
-  backtest Backtest button            --->  backtest runs              performance)
+  paper    every hour                 --->  paper trades, orders,      (login, chart,
+                                            hot coins                  report card,
+  retrain  every Monday               --->  model versions             performance)
+  backtest Backtest button            --->  backtest runs
 ```
+
+The timer: Supabase (pg_cron) starts the analyze, paper and retrain workflows on
+time, because GitHub's own schedule often runs late or skips runs. GitHub's
+schedule stays on as a backup, and the worker skips a run the timer already did.
 
 Code does the math (model, levels, sizes, results). The AI only writes the
 words, from numbers the code gives it, and a guard drops any sentence with a
@@ -69,6 +83,7 @@ pip install -r requirements.txt
 pytest -q
 python -m kairos diagnostics
 python -m kairos backtest --interval 4h      # prints the report, saves nothing
+python -m kairos backtest --interval 4h --rolling   # same model, a call every hour
 python -m kairos analyze --symbol SOLUSDT    # writes a report to Supabase
 ```
 
@@ -115,6 +130,19 @@ tokens > Generate new token:
 
 Paste it only into Vercel (and `web/.env.local` if you test the buttons
 locally). It can start workflows in this one repo and nothing more.
+
+## The token for the Supabase timer
+
+Make a second fine-grained token the same way (name it `kairos-supabase-timer`,
+only `kairos-terminal`, Actions: Read and write). Then in Supabase:
+Integrations > Vault > Add new secret, name `github_dispatch_token`, value the
+token. Never put it in a file or a chat. Check it works in the SQL editor:
+
+```sql
+select private.start_workflow('paper.yml');   -- null = no token yet; a number = request sent
+-- a few seconds later; 204 means GitHub started the run:
+select status_code, error_msg from net._http_response order by created desc limit 1;
+```
 
 ## Supabase settings to check
 

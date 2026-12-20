@@ -2,9 +2,11 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import { isStale } from "@/lib/checks";
 import { createClient } from "@/lib/supabase/server";
 
 const MAX_PER_HOUR = 10;
+const REUSE_MINUTES = 15;
 
 /** Start a GitHub Actions workflow on main. Returns the GitHub status code, or
  *  null when the server has no token (then the hourly run picks the work up). */
@@ -73,4 +75,34 @@ export async function dispatchRequest(opts: {
     return NextResponse.json({ error: `Could not start the worker (GitHub ${status})` }, { status: 502 });
   }
   return NextResponse.json({ id: row.id }, { status: 202 });
+}
+
+/** For a check the Trade page starts by itself: nothing to do when the check is
+ *  already up to date, and a check already running for this coin is reused.
+ *  Returns null when a new check is needed. */
+export async function autoCheckShortcut(symbol: string): Promise<NextResponse | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+
+  const { data: rep } = await supabase
+    .from("latest_reports")
+    .select("candle_time, interval, plan, low_liquidity")
+    .eq("symbol", symbol)
+    .maybeSingle();
+  // Route handlers run once per request, so reading the clock here is fine
+  if (rep && !isStale(rep, Date.now())) return NextResponse.json({ fresh: true }, { status: 200 });
+
+  const since = new Date(Date.now() - REUSE_MINUTES * 60 * 1000).toISOString();
+  const { data: running } = await supabase
+    .from("analysis_requests")
+    .select("id")
+    .eq("kind", "analyze")
+    .eq("symbol", symbol)
+    .in("status", ["queued", "running"])
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return running ? NextResponse.json({ id: running.id }, { status: 202 }) : null;
 }

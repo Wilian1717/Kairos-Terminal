@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { DEFAULT_WATCHLIST, SYMBOL_RE, getAccounts, getFx, getOpenTrades, myAccount } from "@/lib/data";
+import { kairosPlanFor } from "@/lib/checks";
+import { DEFAULT_WATCHLIST, SYMBOL_RE, getAccounts, getFx, getMoneyLeft, myAccount } from "@/lib/data";
 import { dispatchWorkflow } from "@/lib/dispatch";
-import { money, price } from "@/lib/format";
-import { getLivePrice } from "@/lib/market";
+import { dateTime, money, price } from "@/lib/format";
+import { firstMinuteAtOrBelow, getLivePrice } from "@/lib/market";
 import { createClient } from "@/lib/supabase/server";
-import type { Currency, NewsItem, Report } from "@/lib/types";
+import type { Currency, KairosAtEntry, NewsItem, PracticeOrder, Report } from "@/lib/types";
 
 // Server Actions are public endpoints: every one checks the login first.
 async function requireUser() {
@@ -143,6 +144,63 @@ export async function createMyAccount(_prev: FormState, form: FormData): Promise
   return { ok: true, message: "Your practice account is ready." };
 }
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** The form's money and prices, in USD (the form shows your currency). */
+async function readPlan(form: FormData) {
+  const currency: Currency = form.get("currency") === "IDR" ? "IDR" : "USD";
+  const { rate } = await getFx();
+  const toUsd = (v: number) => (currency === "IDR" ? v / rate : v);
+  return {
+    currency,
+    rate,
+    show: (usd: number) => price(usd, currency, rate),
+    amount: toUsd(num(form, "amount")),
+    stop: toUsd(num(form, "stop")),
+    tps: [1, 2, 3, 4, 5]
+      .map((i) => String(form.get(`tp${i}`) ?? "").trim())
+      .filter(Boolean)
+      .map((v) => toUsd(Number(v.replace(/[, ]/g, "")))),
+    toUsd,
+  };
+}
+
+/** Same checks for "Buy now" and "Buy at a price": stop below the buy price, targets above it and going up. */
+function planProblem(buy: number, stop: number, tps: number[], show: (usd: number) => string, what: string): string | null {
+  if (!(stop > 0 && stop < buy)) return `The stop loss must be below ${what} (${show(buy)}).`;
+  if (stop < buy * 0.5) return `The stop loss is more than 50% below ${what}. Pick a closer one.`;
+  if (!tps.length) return "Add at least one target.";
+  if (tps.some((t) => !Number.isFinite(t) || t <= buy)) return `Every target must be above ${what} (${show(buy)}).`;
+  if (tps.some((t, i) => i > 0 && t <= tps[i - 1])) return "Targets must go up: target 2 above target 1, and so on.";
+  if (tps[tps.length - 1] > buy * 3) return `A target is more than 3 times ${what}. Pick a closer one.`;
+  return null;
+}
+
+async function latestReport(supabase: Supabase, symbol: string): Promise<Report | null> {
+  const { data } = await supabase.from("latest_reports").select("*").eq("symbol", symbol).maybeSingle();
+  return (data as Report | null) ?? null;
+}
+
+/** What Kairos thought about the coin, kept with your trade or order. The plan is
+ *  Kairos's stop loss and targets for a buy at your buy price. */
+function kairosSnapshot(rep: Report | null, buy: number): KairosAtEntry | null {
+  if (!rep) return null;
+  const k = kairosPlanFor(rep, buy);
+  return {
+    report_id: rep.id,
+    call: rep.call,
+    confidence: rep.confidence,
+    created_at: rep.created_at,
+    stop: rep.stop_loss,
+    tps: rep.tps.map((t) => t.price),
+    plan: k?.plan ?? null,
+    replanned: k?.replanned ?? false,
+  };
+}
+
+const ALREADY_OPEN = "You already have an open practice trade on this coin. Sell it first, or wait for it to finish.";
+const ALREADY_WAITING = "You already have a waiting order on this coin. Cancel it first on the My practice page.";
+
 /** Buy with pretend money at the price right now, with your own stop loss and targets. */
 export async function openManualTrade(_prev: FormState, form: FormData): Promise<FormState> {
   const { supabase } = await requireUser();
@@ -150,44 +208,23 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
   if (!SYMBOL_RE.test(symbol)) return { ok: false, message: "Pick a coin first." };
   const acc = myAccount(await getAccounts());
   if (!acc) return { ok: false, message: "Start your own practice account first." };
-
-  // The form shows money in your currency; everything is saved in USD
-  const currency: Currency = form.get("currency") === "IDR" ? "IDR" : "USD";
-  const { rate } = await getFx();
-  const toUsd = (v: number) => (currency === "IDR" ? v / rate : v);
-  const show = (usd: number) => price(usd, currency, rate);
-  const amount = toUsd(num(form, "amount"));
-  const stop = toUsd(num(form, "stop"));
-  const tps = [1, 2, 3, 4, 5]
-    .map((i) => String(form.get(`tp${i}`) ?? "").trim())
-    .filter(Boolean)
-    .map((v) => toUsd(Number(v.replace(/[, ]/g, ""))));
+  const { currency, rate, show, amount, stop, tps } = await readPlan(form);
 
   // The buy price is read here on the server, never typed in, so no trade can use hindsight
   const now = await getLivePrice(symbol);
   if (!now) return { ok: false, message: "Could not get the price right now. Try again in a minute." };
-  if (!(stop > 0 && stop < now)) return { ok: false, message: `The stop loss must be below the price now (${show(now)}).` };
-  if (stop < now * 0.5) return { ok: false, message: "The stop loss is more than 50% below the price. Pick a closer one." };
-  if (!tps.length) return { ok: false, message: "Add at least one target." };
-  if (tps.some((t) => !Number.isFinite(t) || t <= now))
-    return { ok: false, message: `Every target must be above the price now (${show(now)}).` };
-  if (tps.some((t, i) => i > 0 && t <= tps[i - 1]))
-    return { ok: false, message: "Targets must go up: target 2 above target 1, and so on." };
-  if (tps[tps.length - 1] > now * 3) return { ok: false, message: "A target is more than 3 times the price. Pick a closer one." };
+  const problem = planProblem(now, stop, tps, show, "the price now");
+  if (problem) return { ok: false, message: problem };
 
-  const value = acc.start_balance_usd * acc.equity_multiplier;
-  const open = await getOpenTrades(acc.id);
-  if (open.some((t) => t.symbol === symbol))
-    return { ok: false, message: "You already have an open practice trade on this coin. Sell it first, or wait for it to finish." };
-  const used = open.reduce((s, t) => s + t.size_pct, 0);
-  const free = Math.max(0, 1 - used) * value;
+  const { value, open, waiting, used, free } = await getMoneyLeft(acc);
+  if (open.some((t) => t.symbol === symbol)) return { ok: false, message: ALREADY_OPEN };
+  if (waiting.some((o) => o.symbol === symbol)) return { ok: false, message: ALREADY_WAITING };
   if (!(amount >= 1)) return { ok: false, message: `Put in at least ${money(1, currency, rate)}.` };
   if (amount > free * 1.0001)
     return { ok: false, message: `You have ${money(free, currency, rate)} free. Use less, or sell another trade first.` };
 
   // What Kairos thought about this coin at that moment, kept for the trade page
-  const { data: repRow } = await supabase.from("latest_reports").select("*").eq("symbol", symbol).maybeSingle();
-  const rep = repRow as Report | null;
+  const rep = await latestReport(supabase, symbol);
   const { data: newsRows } = rep
     ? await supabase.from("news_items").select("title, published_at, sentiment, importance").eq("report_id", rep.id).limit(10)
     : { data: [] };
@@ -214,8 +251,7 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
     })
     .select("id")
     .single();
-  if (error?.code === "23505")
-    return { ok: false, message: "You already have an open practice trade on this coin. Sell it first, or wait for it to finish." };
+  if (error?.code === "23505") return { ok: false, message: ALREADY_OPEN };
   if (error || !row) return { ok: false, message: "Could not buy: " + (error?.message ?? "unknown error") };
 
   await supabase.from("trade_snapshots").insert({
@@ -223,18 +259,7 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
     kind: "entry",
     taken_at: openedAt,
     data: {
-      kairos: rep
-        ? {
-            report_id: rep.id,
-            call: rep.call,
-            confidence: rep.confidence,
-            created_at: rep.created_at,
-            stop: rep.stop_loss,
-            tps: rep.tps.map((t) => t.price),
-            // Kairos's stop loss and targets for a buy at that moment (any call)
-            plan: rep.plan ?? (rep.call === "PUMP" && rep.stop_loss != null ? { stop: rep.stop_loss, tps: rep.tps.map((t) => t.price) } : null),
-          }
-        : null,
+      kairos: kairosSnapshot(rep, now),
       features: ind,
       levels: rep?.levels ?? null,
       tags: rep?.tags ?? null,
@@ -251,6 +276,89 @@ export async function openManualTrade(_prev: FormState, form: FormData): Promise
   });
   revalidatePath("/practice");
   redirect(`/trades/${row.id}`);
+}
+
+const ORDER_DAYS = [1, 3, 7];
+
+/** "Buy at a price": an order that waits until the price falls to your price.
+ *  The worker checks every minute since you placed it, and buys at your price
+ *  (or lower, if the price opened below it) the first minute it gets there. */
+export async function placeOrder(_prev: FormState, form: FormData): Promise<FormState> {
+  const { supabase } = await requireUser();
+  const symbol = String(form.get("symbol") ?? "").toUpperCase();
+  if (!SYMBOL_RE.test(symbol)) return { ok: false, message: "Pick a coin first." };
+  const acc = myAccount(await getAccounts());
+  if (!acc) return { ok: false, message: "Start your own practice account first." };
+  const { currency, rate, show, amount, stop, tps, toUsd } = await readPlan(form);
+  const limit = toUsd(num(form, "limit"));
+  const days = Number(form.get("days"));
+  if (!ORDER_DAYS.includes(days)) return { ok: false, message: "Pick how long the order waits: 1, 3 or 7 days." };
+
+  const now = await getLivePrice(symbol);
+  if (!now) return { ok: false, message: "Could not get the price right now. Try again in a minute." };
+  if (!(limit > 0 && limit < now))
+    return { ok: false, message: `Your price must be below the price now (${show(now)}). To buy at the price now, pick Buy now.` };
+  if (limit < now * 0.5) return { ok: false, message: "Your price is more than 50% below the price now. Pick a closer one." };
+  const problem = planProblem(limit, stop, tps, show, "your price");
+  if (problem) return { ok: false, message: problem };
+
+  const { open, waiting, free } = await getMoneyLeft(acc);
+  if (open.some((t) => t.symbol === symbol)) return { ok: false, message: ALREADY_OPEN };
+  if (waiting.some((o) => o.symbol === symbol)) return { ok: false, message: ALREADY_WAITING };
+  if (!(amount >= 1)) return { ok: false, message: `Put in at least ${money(1, currency, rate)}.` };
+  if (amount > free * 1.0001)
+    return { ok: false, message: `You have ${money(free, currency, rate)} free. Use less, or cancel another order first.` };
+
+  const rep = await latestReport(supabase, symbol);
+  const { error } = await supabase.from("practice_orders").insert({
+    account_id: acc.id,
+    symbol,
+    limit_price: limit,
+    amount_usd: amount,
+    stop,
+    tps,
+    expires_at: new Date(Date.now() + days * 24 * 3600e3).toISOString(),
+    kairos: kairosSnapshot(rep, limit),
+  });
+  if (error?.code === "23505") return { ok: false, message: ALREADY_WAITING };
+  if (error) return { ok: false, message: "Could not place the order: " + error.message };
+  revalidatePath("/practice");
+  revalidatePath("/practice/new");
+  redirect("/practice?order=placed");
+}
+
+/** Cancel a waiting order. Like on a real exchange, an order the price already
+ *  reached was bought at that moment and can't be cancelled any more. */
+export async function cancelOrder(id: string): Promise<{ ok: boolean; message: string }> {
+  const { supabase } = await requireUser();
+  if (!UUID_RE.test(id)) return { ok: false, message: "Unknown order." };
+  const { data } = await supabase.from("practice_orders").select("*").eq("id", id).maybeSingle();
+  const order = data as PracticeOrder | null;
+  if (!order || order.status !== "waiting") return { ok: false, message: "This order has already finished." };
+
+  const from = new Date(order.checked_until ?? order.placed_at).getTime();
+  const touched = await firstMinuteAtOrBelow(order.symbol, order.limit_price, from, new Date(order.expires_at).getTime());
+  if (touched === "unknown") return { ok: false, message: "Could not check the price right now. Try again in a minute." };
+  if (touched != null) {
+    const status = await dispatchWorkflow("paper.yml").catch(() => null);
+    return {
+      ok: false,
+      message: `The price already reached your price at ${dateTime(new Date(touched).toISOString())}, so it was bought then. ${
+        status != null && status < 300 ? "The trade shows up here in a few minutes." : "The trade shows up at the next hourly check."
+      }`,
+    };
+  }
+  const { data: rows, error } = await supabase
+    .from("practice_orders")
+    .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "waiting")
+    .select("id");
+  if (error) return { ok: false, message: "Could not cancel: " + error.message };
+  if (!rows?.length) return { ok: false, message: "This order has already finished." };
+  revalidatePath("/practice");
+  revalidatePath("/practice/new");
+  return { ok: true, message: "Cancelled. The money is free again." };
 }
 
 /** "Sell now": mark the moment; the worker sells at the price of that minute. */

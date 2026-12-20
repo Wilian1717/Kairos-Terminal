@@ -50,8 +50,17 @@ def trade_levels(candles: pd.DataFrame, atr_now: float) -> dict:
     supports, resistances = support_resistance(candles, atr_now, entry)
     _, swing_lows = _window_swings(candles)
     stop, tps = stop_and_tps(entry, atr_now, swing_lows.tolist(), [r[0] for r in resistances])
-    return {"entry": entry, "stop": stop, "tps": tps,
+    return {"entry": entry, "stop": stop, "tps": tps, "swing_lows": [float(x) for x in swing_lows],
             "supports": supports, "resistances": resistances}
+
+
+def plan_rules() -> dict:
+    """The stop and target rules (6.6) as numbers, saved with each plan so the website
+    can apply Kairos's exact rules at another price (it never keeps its own copy)."""
+    return {"stop_buffer_atr": config.STOP_BUFFER_ATR, "stop_min_atr": config.STOP_MIN_ATR,
+            "stop_max_atr": config.STOP_MAX_ATR, "stop_fallback_atr": config.STOP_FALLBACK_ATR,
+            "tp_r_multiples": config.TP_R_MULTIPLES, "tp_snap_atr": config.TP_SNAP_ATR,
+            "tp_snap_offset_atr": config.TP_SNAP_OFFSET_ATR}
 
 
 def _num(x) -> float | None:
@@ -119,7 +128,14 @@ def build_report(symbol: str, interval: str, candles: pd.DataFrame, feats: pd.Da
     # Where Kairos WOULD put the stop and targets if someone bought now. Shown in
     # "My practice" for every call; Kairos itself only trades it on a PUMP.
     lv = trade_levels(candles, atr_now)
-    rep["plan"] = {"stop": lv["stop"], "tps": lv["tps"]}
+    rep["plan"] = {
+        "stop": lv["stop"], "tps": lv["tps"],
+        # What the rules need to make the same kind of plan at another price
+        # (when the price has moved since the check, or for a "buy at a price" order)
+        "entry": lv["entry"], "atr": atr_now, "swing_lows": lv["swing_lows"],
+        "levels": sorted({p for p, _ in lv["supports"] + lv["resistances"]}),
+        "rules": plan_rules(),
+    }
     if proba is None:
         return rep  # no model yet
 

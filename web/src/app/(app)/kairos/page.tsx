@@ -8,7 +8,7 @@ import OpenTradesLive from "@/components/open-trades-live";
 import { PageTitle, Panel, Tile } from "@/components/panel";
 import { CoinSummary, TradeRow } from "@/components/trade-story";
 import { MIN_TRADES, StatTiles, TooEarly } from "@/components/trade-stats";
-import { getAccounts, getMoney, getMonthlySummaries, getPerformance, getTrades } from "@/lib/data";
+import { getAccounts, getMoney, getMonthlySummaries, getNewsBrakes, getPerformance, getTrades } from "@/lib/data";
 import { coin, dateOnly, dateTime, money, pct, riskX, signedPct } from "@/lib/format";
 import { plainWord, type TermKey } from "@/lib/glossary";
 import { isFuture } from "@/lib/time";
@@ -75,11 +75,15 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
   }
   const account = accounts.find((a) => a.id === sp.account) ?? accounts[0];
   const coinFilter = typeof sp.coin === "string" && /^[A-Z0-9]{2,15}USDT$/.test(sp.coin) ? sp.coin : null;
-  const [snap, trades, summaries] = await Promise.all([
+  const [snap, trades, summaries, brakes] = await Promise.all([
     getPerformance(account.id),
     getTrades(account.id, 1000),
     getMonthlySummaries(account.id),
+    getNewsBrakes(),
   ]);
+  const brakesDone = brakes.filter((b) => b.outcome);
+  const avoided = brakesDone.filter((b) => b.outcome === "loss_avoided").length;
+  const missed = brakesDone.filter((b) => b.outcome === "win_missed").length;
   const moneyMap = tradeMoney(trades, account.start_balance_usd);
   const t = totals(trades, moneyMap, account.start_balance_usd);
   const x = snap?.metrics ?? { trades: 0 };
@@ -138,6 +142,21 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
           }
           value={x.dump_accuracy != null ? pct(x.dump_accuracy, 0) : "n/a"}
           sub={`${x.dump_warnings ?? 0} warnings checked`}
+        />
+        <Tile
+          label={
+            <span className="inline-flex items-center">
+              News brake <Hint term="newsBrake" />
+            </span>
+          }
+          value={`${brakes.length} ${brakes.length === 1 ? "time" : "times"}`}
+          sub={
+            brakesDone.length
+              ? `afterwards: ${avoided} loss${avoided === 1 ? "" : "es"} avoided, ${missed} win${missed === 1 ? "" : "s"} missed, ${brakesDone.length - avoided - missed} neither`
+              : brakes.length
+                ? "results show up about 16 hours later"
+                : "bad news hasn't stopped a buy yet"
+          }
         />
       </div>
 

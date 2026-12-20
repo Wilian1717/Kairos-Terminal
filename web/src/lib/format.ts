@@ -78,6 +78,24 @@ export function dateTime(iso: string | null | undefined): string {
   );
 }
 
+/** Only the time of day, like "15:07 WIB". */
+export function clock(ms: number): string {
+  return (
+    new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(
+      new Date(ms),
+    ) + " WIB"
+  );
+}
+
+/** A small share, with enough decimals to never show 0.0% for something above zero. */
+export function smallPct(x: number | null | undefined): string {
+  if (x == null || Number.isNaN(x)) return "n/a";
+  if (x === 0) return "0%";
+  if (Math.abs(x) >= 0.001) return pct(x, 1);
+  if (Math.abs(x) >= 0.0001) return pct(x, 2);
+  return "less than 0.01%";
+}
+
 export function dateOnly(iso: string | null | undefined): string {
   if (!iso) return "n/a";
   return new Intl.DateTimeFormat("en-GB", {

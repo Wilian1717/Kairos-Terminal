@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from typing import Any
 
 import httpx
@@ -113,6 +114,15 @@ class DB:
     def finish_run(self, run_id: str, status: str, details: dict | None = None) -> None:
         self.update("runs", {"id": f"eq.{run_id}"},
                     {"status": status, "finished_at": now_iso(), "details": details or {}})
+
+    def backup_run_not_needed(self, workflow: str, minutes: int) -> bool:
+        """True when GitHub's own timer started this run (it is only the backup now),
+        but the Supabase timer already did the same job less than `minutes` ago."""
+        if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+            return False
+        since = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=minutes)).isoformat()
+        return bool(self.select("runs", {"workflow": f"eq.{workflow}", "status": "eq.ok",
+                                         "started_at": f"gte.{since}"}, select="id", limit=1))
 
 
 def _json_default(o):

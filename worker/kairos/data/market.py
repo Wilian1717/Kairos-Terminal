@@ -37,6 +37,14 @@ class MarketData(ABC):
         """24h traded volume in USDT, for the big-coins filter."""
 
     @abstractmethod
+    def tickers_24h(self) -> list[dict]:
+        """Every coin's last 24 hours in one request: symbol, price, change_24h, quote_volume."""
+
+    @abstractmethod
+    def klines_range(self, symbol: str, interval: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        """CLOSED candles that start at or after `start` and finish by `end`."""
+
+    @abstractmethod
     def history_month(self, symbol: str, interval: str, year: int, month: int) -> pd.DataFrame | None:
         """All candles of one month, or None if that month doesn't exist."""
 
@@ -101,6 +109,20 @@ class BinanceData(MarketData):
     def quote_volume_24h(self, symbol: str) -> float:
         resp = http.get(f"{config.BINANCE_API_URL}/ticker/24hr", params={"symbol": symbol})
         return float(resp.json()["quoteVolume"])
+
+    def tickers_24h(self) -> list[dict]:
+        rows = http.get(f"{config.BINANCE_API_URL}/ticker/24hr", params={"type": "MINI"}).json()
+        out = []
+        for r in rows:
+            first, last = float(r["openPrice"]), float(r["lastPrice"])
+            out.append({"symbol": r["symbol"], "price": last,
+                        "change_24h": (last / first - 1) if first > 0 else None,
+                        "quote_volume": float(r["quoteVolume"])})
+        return out
+
+    def klines_range(self, symbol: str, interval: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        df = self.klines_since(symbol, interval, start)
+        return df[(df.index >= start) & (df["close_time"] < end)]
 
     def history_month(self, symbol: str, interval: str, year: int, month: int) -> pd.DataFrame | None:
         name = f"{symbol}-{interval}-{year}-{month:02d}"

@@ -59,13 +59,35 @@ BASE_INTERVAL = "4h"        # candle size the model uses. 4h beat 1h in the back
 WATCHLIST = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]
 # The model sees the coin as a number. Fixed ids so a saved model stays valid.
 COIN_IDS = {"BTCUSDT": 0, "ETHUSDT": 1, "SOLUSDT": 2, "BNBUSDT": 3, "XRPUSDT": 4}
-# Names used to find news about a coin (ticker is matched too)
+# Names used to find news about a coin (ticker is matched too).
+# Only names that can't be an everyday word ("near" or "render" alone would match too much).
 COIN_NAMES = {
     "BTC": ["bitcoin"], "ETH": ["ethereum", "ether"], "SOL": ["solana"],
     "BNB": ["bnb", "binance coin"], "XRP": ["xrp", "ripple"], "DOGE": ["dogecoin"],
     "ADA": ["cardano"], "AVAX": ["avalanche"], "LINK": ["chainlink"], "TRX": ["tron"],
     "DOT": ["polkadot"], "LTC": ["litecoin"], "TON": ["toncoin"], "SUI": ["sui"],
+    "SHIB": ["shiba inu"], "PEPE": ["pepe"], "WIF": ["dogwifhat"], "BONK": ["bonk"],
+    "NEAR": ["near protocol"], "APT": ["aptos"], "ARB": ["arbitrum"], "OP": ["optimism network", "op mainnet"],
+    "INJ": ["injective"], "TIA": ["celestia"], "FET": ["fetch.ai"], "RENDER": ["render network"],
+    "HBAR": ["hedera"], "XLM": ["stellar lumens", "stellar network"], "BCH": ["bitcoin cash"], "ETC": ["ethereum classic"],
+    "FIL": ["filecoin"], "ICP": ["internet computer"], "UNI": ["uniswap"], "AAVE": ["aave"],
+    "ATOM": ["cosmos"], "ENA": ["ethena"], "ONDO": ["ondo"], "PENDLE": ["pendle"],
+    "WLD": ["worldcoin"], "TRUMP": ["trump memecoin", "official trump"], "JUP": ["jupiter exchange"],
+    "TAO": ["bittensor"], "ALGO": ["algorand"], "VET": ["vechain"], "SAND": ["the sandbox"],
+    "MANA": ["decentraland"], "LDO": ["lido"], "RUNE": ["thorchain"], "SEI": ["sei network"],
+    "HYPE": ["hyperliquid"], "PENGU": ["pudgy penguins"], "EIGEN": ["eigenlayer"],
+    "ZRO": ["layerzero"], "STRK": ["starknet"], "IMX": ["immutable x"], "FLOKI": ["floki"],
+    "NOT": ["notcoin"], "QNT": ["quant network"], "KAIA": ["kaia"], "POL": ["polygon"],
+    "CAKE": ["pancakeswap"], "CRV": ["curve dao"], "GALA": ["gala games"], "JASMY": ["jasmycoin"],
 }
+# Tickers that are also everyday words or short abbreviations: only "$NOT" or the
+# coin's name counts as news about them, never the bare word.
+TICKER_NEEDS_NAME = {"ONE", "NOT", "GAS", "ID", "ME", "IO", "OM", "AI", "ACT", "PEOPLE", "TRUMP", "OP",
+                     "SUN", "MOVE", "LAYER", "USUAL", "HIGH", "MAGIC", "GAME", "COW", "CAT", "DOGS",
+                     "BANANA", "HOOK", "FUN", "TRU", "ALT", "SAND", "MASK", "ORDER", "SIGN", "WAL",
+                     "RED", "BIO", "NIL", "INIT", "HOME", "TREE", "SOON", "PLUME", "TOWNS", "SAHARA",
+                     "KERNEL", "AWE", "SPK", "DOLO", "MITO", "ERA", "OPEN", "HOLO", "AVNT", "LINEA",
+                     "XPL", "ZKC", "BARD", "FF", "EDEN", "ASTER", "TURTLE", "SOMI", "PUMP", "BREV", "EUL"}
 MIN_QUOTE_VOLUME_USD = 50_000_000  # 24h volume below this: "Low liquidity: no signal"
 SYMBOL_PATTERN = r"^[A-Z0-9]{2,15}USDT$"
 
@@ -146,3 +168,30 @@ MIN_TRADES_FOR_CONCLUSIONS = 30
 # ---------------------------------------------------------------- news (9)
 NEWS_MAX_ITEMS = 10
 NEWS_DEDUPE_JACCARD = 0.8
+
+# ---------------------------------------------------------------- news brake (safety)
+# Big bad news about a coin stops a buy: a PUMP call becomes SKIP. It can only make
+# Kairos more careful, never more eager. The AI rates the headlines; these rules decide.
+# It can't be tested on past prices (no free news archive), so every time it fires is
+# saved and scored later: did it save Kairos from a loss, or make it miss a win?
+NEWS_BRAKE_MIN_IMPORTANCE = 4                   # 1 (minor) to 5 (huge)
+NEWS_BRAKE_MAX_SENTIMENT = -0.6                 # -1 (very bad) to 1 (very good)
+NEWS_BRAKE_TYPES = ("hack", "regulation", "listing")   # "listing" + very bad = a delisting
+NEWS_BRAKE_HOURS = 24                           # only fresh headlines
+
+# ---------------------------------------------------------------- hot coins
+# Hourly: big coins that are in the news AND traded much more than usual.
+# Code picks them; the AI only writes a short "why it's in the news" line.
+HOT_MAX_COINS = 5
+HOT_MIN_QUOTE_VOLUME_USD = MIN_QUOTE_VOLUME_USD   # big coins only, the same rule as Kairos's calls
+HOT_MIN_NEWS = 2              # headlines naming the coin in the last 24 hours
+HOT_MIN_VOLUME_RATIO = 1.5    # traded at least 1.5 times its usual day
+HOT_VOLUME_DAYS = 14          # "usual day" = the middle value of the last 14 days
+HOT_MAX_RATIO_IN_SCORE = 5.0  # a 20x volume day doesn't need to beat everything
+HOT_MAX_NEWS_IN_SCORE = 10
+HOT_WHY_MAX_AGE_HOURS = 6     # the AI rewrites a coin's line after this long
+HOT_SCORE_AFTER_HOURS = 24    # scoreboard: price change this long after a coin was listed
+HOT_GENERAL_NEWS_QUERY = "cryptocurrency when:1d"
+# Not real "coins" for this list: stablecoins (worth $1), gold, and wrapped copies
+HOT_EXCLUDED = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "EUR", "EURI", "AEUR", "USDE", "PYUSD",
+                "XUSD", "RLUSD", "USD1", "BFUSD", "USDS", "PAXG", "XAUT", "WBTC", "WBETH", "BNSOL", "STETH"}

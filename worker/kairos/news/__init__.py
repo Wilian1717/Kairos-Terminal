@@ -35,12 +35,20 @@ def coin_terms(symbol: str) -> tuple[str, list[str]]:
     return base, config.COIN_NAMES.get(base, [base.lower()])
 
 
-def mentions(text: str, symbol: str) -> bool:
+def mentions(text: str, symbol: str, strict: bool = False) -> bool:
     """Does the text talk about this coin? Names ignore case, the ticker must be upper case
-    (so 'SOL' matches but the word 'sol' in another language does not)."""
-    base, names = coin_terms(symbol)
-    if re.search(rf"(?<![A-Za-z0-9$]){re.escape(base)}(?![A-Za-z0-9])", text) or \
-            re.search(rf"\${re.escape(base)}\b", text):
+    (so 'SOL' matches but the word 'sol' in another language does not).
+
+    Tickers that are everyday words (config.TICKER_NEEDS_NAME, like NOT or ONE) only
+    count as "$NOT" or by the coin's name. strict=True (hot coins, ~100 coins at
+    once) never guesses a name from the ticker.
+    """
+    base = symbol.removesuffix("USDT")
+    ambiguous = base in config.TICKER_NEEDS_NAME or len(base) <= 2   # "U" would match "U.S."
+    names = config.COIN_NAMES.get(base) or ([] if strict or ambiguous else [base.lower()])
+    if re.search(rf"\${re.escape(base)}\b", text):
+        return True
+    if not ambiguous and re.search(rf"(?<![A-Za-z0-9$]){re.escape(base)}(?![A-Za-z0-9])", text):
         return True
     low = text.lower()
     return any(re.search(rf"\b{re.escape(n)}\b", low) for n in names)
@@ -54,7 +62,15 @@ def _item(source: str, title: str, url: str, published: datetime | None) -> dict
 
 def google_news(symbol: str) -> list[dict]:
     base, names = coin_terms(symbol)
-    query = f"{names[0]} crypto when:1d"
+    return _google(f"{names[0]} crypto when:1d")
+
+
+def general_news() -> list[dict]:
+    """Top crypto headlines of the last day (one request), used to find hot coins."""
+    return _google(config.HOT_GENERAL_NEWS_QUERY)
+
+
+def _google(query: str) -> list[dict]:
     resp = http.get(config.GOOGLE_NEWS_URL, params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"})
     out = []
     for e in feedparser.parse(resp.text).entries:
@@ -95,6 +111,21 @@ def cryptopanic(symbol: str) -> list[dict]:
         dt = datetime.fromisoformat(pub.replace("Z", "+00:00")) if pub else None
         out.append(_item("cryptopanic", p.get("title", ""), p.get("url") or "", dt))
     return out
+
+
+def recent_headlines(hours: int = 24) -> list[dict]:
+    """Every headline of the last `hours` from the market feeds and Google's top crypto
+    news, newest first, near-duplicates dropped. Used to find hot coins."""
+    items = [{k: v for k, v in it.items() if not k.startswith("_")} for it in market_feeds()]
+    try:
+        items += general_news()
+    except Exception:
+        failed_sources.append("google-general")
+    now = _now()
+    items = [it for it in items if it["title"] and it["published_at"]
+             and now - datetime.fromisoformat(it["published_at"]) <= timedelta(hours=hours)]
+    items.sort(key=lambda it: it["published_at"], reverse=True)
+    return dedupe(items)
 
 
 def fetch_news(symbol: str, max_items: int = config.NEWS_MAX_ITEMS) -> list[dict]:

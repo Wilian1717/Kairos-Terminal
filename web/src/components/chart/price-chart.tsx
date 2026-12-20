@@ -30,6 +30,8 @@ export interface ChartLevels {
   tps?: { n: number; price: number; hit_rate: number | null }[];
   supports?: number[];
   resistances?: number[];
+  /** The buy, stop and target lines are your own numbers (Trade it myself) */
+  mine?: boolean;
 }
 
 export interface ChartMarker {
@@ -182,10 +184,16 @@ export default function PriceChart({
     };
     levels?.supports?.forEach((p) => add(p, COLORS.level, "Support", LineStyle.Dashed));
     levels?.resistances?.forEach((p) => add(p, COLORS.level, "Resistance", LineStyle.Dashed));
-    add(levels?.entry, COLORS.entry, "Buy");
-    add(levels?.stop, COLORS.down, "Stop loss");
+    const mine = !!levels?.mine;
+    add(levels?.entry, COLORS.entry, mine ? "Your buy price" : "Buy");
+    add(levels?.stop, COLORS.down, mine ? "Your stop loss" : "Stop loss");
     levels?.tps?.forEach((tp) =>
-      add(tp.price, COLORS.up, `Target ${tp.n}${tp.hit_rate != null ? ` · ${Math.round(tp.hit_rate * 100)}%` : ""}`, LineStyle.Dashed),
+      add(
+        tp.price,
+        COLORS.up,
+        mine ? `Your target ${tp.n}` : `Target ${tp.n}${tp.hit_rate != null ? ` · ${Math.round(tp.hit_rate * 100)}%` : ""}`,
+        LineStyle.Dashed,
+      ),
     );
     return () => lines.forEach((l) => s.candles.removePriceLine(l));
   }, [levelKey]);
@@ -316,10 +324,17 @@ export default function PriceChart({
             usually means an uptrend.
           </li>
           <li>Gray dashed lines: support (a floor where the price often bounced up) and resistance (a ceiling where it often turned down).</li>
-          <li>
-            On a PUMP call: <span className="text-entry">blue</span> is the buy price, <span className="text-down">red</span> the stop
-            loss, <span className="text-up">green</span> dashed lines the targets with how often each was reached before.
-          </li>
+          {levels?.mine ? (
+            <li>
+              Your plan: <span className="text-down">red</span> is your stop loss, <span className="text-up">green</span> dashed lines your
+              targets, and <span className="text-entry">blue</span> your buy price when you buy at a price. They move as you type.
+            </li>
+          ) : (
+            <li>
+              On a PUMP call: <span className="text-entry">blue</span> is the buy price, <span className="text-down">red</span> the stop
+              loss, <span className="text-up">green</span> dashed lines the targets with how often each was reached before.
+            </li>
+          )}
           <li>Arrows: past calls. Green turned out well, red badly, gray had no practice trade.</li>
           <li>Bottom bars: volume, how much was traded. Bottom panel: RSI speed meter. Above 70 the price rose fast, below 30 it fell fast.</li>
         </ul>

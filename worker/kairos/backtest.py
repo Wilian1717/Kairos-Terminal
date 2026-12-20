@@ -31,24 +31,32 @@ def log(msg: str) -> None:
 
 # ---------------------------------------------------------------- data
 
-def build_dataset(symbols: list[str], interval: str, start: str = config.HISTORY_START):
-    """Features + labels for every coin, indexed by (time, symbol)."""
+def build_dataset(symbols: list[str], interval: str, start: str = config.HISTORY_START,
+                  offsets: tuple[int, ...] = (0,)):
+    """Features + labels for every coin, indexed by (time, symbol).
+
+    offsets: which candle start hours to build. (0,) = normal 4h candles
+    (00:00, 04:00, ...). (0, 1, 2, 3) = rolling 4h candles that end at every hour.
+    candles_iv is returned as {offset: {symbol: candles}}.
+    """
     need = list(dict.fromkeys(symbols + ["BTCUSDT"]))  # BTC is always needed for context
     candles_1h = {}
     for s in need:
         log(f"loading {s} history")
         candles_1h[s] = load_1h(s, start)
-    candles_iv = {s: resample(df, interval) for s, df in candles_1h.items()}
+    candles_iv = {k: {s: resample(df, interval, k) for s, df in candles_1h.items()} for k in offsets}
     horizon_bars = config.HORIZON_HOURS_BY_INTERVAL[interval] // INTERVAL_HOURS[interval]
 
     frames = []
-    for s in symbols:
-        log(f"features {s} ({len(candles_iv[s])} candles)")
-        f = compute_features(candles_iv[s], interval, s, candles_iv["BTCUSDT"])
-        f["label"] = triple_barrier(f["high"].to_numpy(), f["low"].to_numpy(), f["close"].to_numpy(),
-                                    f["atr"].to_numpy(), horizon_bars, config.BARRIER_ATR_MULT)
-        f["symbol"] = s
-        frames.append(f)
+    for k in offsets:
+        civ = candles_iv[k]
+        for s in symbols:
+            log(f"features {s} offset {k}h ({len(civ[s])} candles)")
+            f = compute_features(civ[s], interval, s, civ["BTCUSDT"])
+            f["label"] = triple_barrier(f["high"].to_numpy(), f["low"].to_numpy(), f["close"].to_numpy(),
+                                        f["atr"].to_numpy(), horizon_bars, config.BARRIER_ATR_MULT)
+            f["symbol"] = s
+            frames.append(f)
     data = pd.concat(frames)
     data.index.name = "time"
     data = data.set_index("symbol", append=True).sort_index()
@@ -88,13 +96,14 @@ def walk_forward(data: pd.DataFrame, features: list[str], first_test: str | None
 # ---------------------------------------------------------------- trading simulation
 
 def simulate(data: pd.DataFrame, preds: pd.DataFrame, candles_1h: dict, candles_iv: dict,
-             interval: str, risk_pct: float = config.RISK_PCT) -> tuple[list[dict], list[dict]]:
+             interval: str, risk_pct: float = config.RISK_PCT,
+             cadence: int = config.CADENCE_HOURS) -> tuple[list[dict], list[dict]]:
     """Turn probabilities into calls and trades, in time order."""
     bar = pd.Timedelta(hours=INTERVAL_HOURS[interval])
     df = data.join(preds, how="inner")
     decision_time = df.index.get_level_values("time") + bar
-    # Calls only every 4h, like analyze.yml
-    df = df[(decision_time.hour % config.CADENCE_HOURS) == 0]
+    # Calls only every 4h, like analyze.yml (cadence=1: every hour, rolling test)
+    df = df[(decision_time.hour % cadence) == 0]
     df["call"] = [decide_call(u, d) for u, d in zip(df["p_up"], df["p_down"])]
     df = df[df["quote_volume_24h"] >= config.MIN_QUOTE_VOLUME_USD]
 
@@ -125,7 +134,7 @@ def simulate(data: pd.DataFrame, preds: pd.DataFrame, candles_1h: dict, candles_
             skipped["open_trade"] += 1
             continue
 
-        iv = candles_iv[s]
+        iv = candles_iv[t.hour % INTERVAL_HOURS[interval]][s]  # the candle series this call came from
         pos = iv.index.get_loc(t)
         window = iv.iloc[max(0, pos - config.SWING_LOOKBACK - 5): pos + 1]
         lv = trade_levels(window, float(r["atr"]))
@@ -158,12 +167,13 @@ def simulate(data: pd.DataFrame, preds: pd.DataFrame, candles_1h: dict, candles_
 
 # ---------------------------------------------------------------- report
 
-def calibration_table(data: pd.DataFrame, preds: pd.DataFrame, interval: str) -> list[dict]:
+def calibration_table(data: pd.DataFrame, preds: pd.DataFrame, interval: str,
+                      cadence: int = config.CADENCE_HOURS) -> list[dict]:
     """Does 'p_up = 60%' really go up about 60% of the time?"""
     bar = pd.Timedelta(hours=INTERVAL_HOURS[interval])
     df = data[["label"]].join(preds, how="inner").dropna(subset=["label"])
     dt = df.index.get_level_values("time") + bar
-    df = df[(dt.hour % config.CADENCE_HOURS) == 0]
+    df = df[(dt.hour % cadence) == 0]
     edges = [0, 0.3, 0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 1.01]
     rows = []
     for lo, hi in zip(edges[:-1], edges[1:]):
@@ -191,7 +201,8 @@ def buy_and_hold(candles_1h: dict, symbols: list[str], start: pd.Timestamp, end:
             "per_coin": per_coin}
 
 
-def summarize(trades, dumps, data, preds, candles_1h, symbols, interval) -> dict:
+def summarize(trades, dumps, data, preds, candles_1h, symbols, interval,
+              cadence: int = config.CADENCE_HOURS) -> dict:
     times = preds.index.get_level_values("time")
     start, end = times.min(), times.max() + pd.Timedelta(hours=INTERVAL_HOURS[interval])
     m = trade_metrics(trades)
@@ -214,7 +225,8 @@ def summarize(trades, dumps, data, preds, candles_1h, symbols, interval) -> dict
         "hit_rates_by_bucket": hit_rates_by_bucket(trades),
         "dump": {"warnings": len(dumps),
                  "accuracy": (sum(d["success"] for d in dumps) / len(dumps)) if dumps else None},
-        "calibration": calibration_table(data, preds, interval),
+        "calibration": calibration_table(data, preds, interval, cadence),
+        "cadence_hours": cadence,
         "buy_and_hold": bh,
         "patterns": patterns(trades),
         "edge_status": "proven" if edge_ok else "not_proven",
@@ -231,7 +243,8 @@ def to_markdown(r: dict) -> str:
         return "n/a" if x is None else f"{x:.{d}f}"
 
     lines = [
-        f"# Backtest {r['interval']} ({', '.join(s.replace('USDT', '') for s in r['symbols'])})",
+        f"# Backtest {r['interval']}{' rolling, a call every hour' if r.get('rolling') else ''} "
+        f"({', '.join(s.replace('USDT', '') for s in r['symbols'])})",
         f"Out-of-sample period: {r['period']['start'][:10]} to {r['period']['end'][:10]}. "
         f"Fee {r['costs']['fee_rate'] * 100:.2f}% per side, slippage {r['costs']['slippage'] * 100:.2f}% per fill.",
         "",
@@ -278,17 +291,24 @@ def to_markdown(r: dict) -> str:
 
 def evaluate(symbols: list[str] | None = None, interval: str = config.BASE_INTERVAL,
              start: str = config.HISTORY_START, first_test: str | None = None,
-             last_test: str | None = None):
-    """Full walk-forward evaluation. Returns (result, dataset) so retrain can reuse the data."""
+             last_test: str | None = None, rolling: bool = False):
+    """Full walk-forward evaluation. Returns (result, dataset) so retrain can reuse the data.
+
+    rolling=True: the "hourly Kairos" test. 4h candles are built for every start
+    hour, the model learns from all of them, and a call is made every hour.
+    """
     symbols = symbols or config.WATCHLIST
     t0 = time.time()
-    data, candles_1h, candles_iv = build_dataset(symbols, interval, start)
+    offsets = tuple(range(INTERVAL_HOURS[interval])) if rolling else (0,)
+    cadence = 1 if rolling else config.CADENCE_HOURS
+    data, candles_1h, candles_iv = build_dataset(symbols, interval, start, offsets)
     features = feature_names(interval)
     preds = walk_forward(data, features, first_test, last_test)
     if preds.empty:
         raise RuntimeError("not enough history for a walk-forward test")
-    trades, dumps = simulate(data, preds, candles_1h, candles_iv, interval)
-    result = summarize(trades, dumps, data, preds, candles_1h, symbols, interval)
+    trades, dumps = simulate(data, preds, candles_1h, candles_iv, interval, cadence=cadence)
+    result = summarize(trades, dumps, data, preds, candles_1h, symbols, interval, cadence)
+    result["rolling"] = rolling
     result["equity_curve"] = equity_curve(trades)
     result["calibration_method"] = config.CALIBRATION
     result["runtime_s"] = round(time.time() - t0, 1)
@@ -297,7 +317,7 @@ def evaluate(symbols: list[str] | None = None, interval: str = config.BASE_INTER
 
 def save_local(result: dict) -> None:
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    name = f"backtest_{result['interval']}"
+    name = f"backtest_{result['interval']}" + ("_rolling" if result.get("rolling") else "")
     (config.OUTPUT_DIR / f"{name}.json").write_text(json.dumps(result, default=str, indent=1))
     (config.OUTPUT_DIR / f"{name}.md").write_text(to_markdown(result), encoding="utf-8")
 
@@ -312,8 +332,8 @@ def save_db(db, result: dict, params: dict, request_id: str | None = None) -> st
 
 def run(symbols: list[str] | None = None, interval: str = config.BASE_INTERVAL,
         start: str = config.HISTORY_START, first_test: str | None = None,
-        last_test: str | None = None, save: bool = True) -> dict:
-    result, _ = evaluate(symbols, interval, start, first_test, last_test)
+        last_test: str | None = None, save: bool = True, rolling: bool = False) -> dict:
+    result, _ = evaluate(symbols, interval, start, first_test, last_test, rolling)
     if save:
         save_local(result)
     log(f"done in {result['runtime_s']}s")

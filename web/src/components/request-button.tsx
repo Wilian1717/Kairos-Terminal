@@ -2,14 +2,14 @@
 
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
-type Status = "idle" | "sending" | "queued" | "running" | "done" | "error";
+export type RequestStatus = "idle" | "sending" | "queued" | "running" | "done" | "error";
 
-const LABEL: Record<Status, string> = {
+const LABEL: Record<RequestStatus, string> = {
   idle: "",
   sending: "Sending",
   queued: "Queued",
@@ -18,23 +18,11 @@ const LABEL: Record<Status, string> = {
   error: "Failed",
 };
 
-/** Analyze / Backtest button (spec 13.4). The API route starts a GitHub
- *  workflow; this button then follows the request row through Realtime. */
-export default function RequestButton({
-  kind,
-  symbol,
-  label,
-  variant = "default",
-  size = "lg",
-}: {
-  kind: "analyze" | "backtest";
-  symbol?: string;
-  label: string;
-  variant?: "default" | "outline";
-  size?: "default" | "lg";
-}) {
+/** Ask the worker for an analysis or a backtest (spec 13.4). The API route starts
+ *  a GitHub workflow; this hook then follows the request row through Realtime. */
+export function useWorkerRequest(kind: "analyze" | "backtest") {
   const router = useRouter();
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<RequestStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
 
@@ -42,7 +30,7 @@ export default function RequestButton({
     if (!requestId) return;
     let cleanup: (() => void) | null = null;
     let cancelled = false;
-    const apply = (row: { status: Status; error: string | null }) => {
+    const apply = (row: { status: RequestStatus; error: string | null }) => {
       if (cancelled) return;
       setStatus(row.status);
       if (row.status === "done") {
@@ -62,13 +50,13 @@ export default function RequestButton({
         .on(
           "postgres_changes",
           { event: "UPDATE", schema: "public", table: "analysis_requests", filter: `id=eq.${requestId}` },
-          (payload) => apply(payload.new as { status: Status; error: string | null }),
+          (payload) => apply(payload.new as { status: RequestStatus; error: string | null }),
         )
         .subscribe(async (state) => {
           if (state !== "SUBSCRIBED") return;
           // In case the worker changed the row before we started listening
           const { data } = await supabase.from("analysis_requests").select("status, error").eq("id", requestId).single();
-          if (data && data.status !== "queued") apply(data as { status: Status; error: string | null });
+          if (data && data.status !== "queued") apply(data as { status: RequestStatus; error: string | null });
         });
       cleanup = () => void supabase.removeChannel(channel);
     });
@@ -89,32 +77,65 @@ export default function RequestButton({
     };
   }, [requestId, router, kind]);
 
-  async function start() {
-    setStatus("sending");
-    setMessage(null);
-    try {
-      const res = await fetch(`/api/${kind}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(kind === "analyze" ? { symbol } : {}),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error ?? `Error ${res.status}`);
-      setRequestId(body.id);
-      setStatus("queued");
-    } catch (e) {
-      setStatus("error");
-      setMessage(e instanceof Error ? e.message : "Something went wrong");
-    }
-  }
+  const start = useCallback(
+    async (body: Record<string, unknown> = {}) => {
+      setStatus("sending");
+      setMessage(null);
+      try {
+        const res = await fetch(`/api/${kind}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+        if (data.fresh) {
+          // Already up to date (an automatic check): just show the newest data
+          setStatus("done");
+          router.refresh();
+          return;
+        }
+        setRequestId(data.id);
+        setStatus("queued");
+      } catch (e) {
+        setStatus("error");
+        setMessage(e instanceof Error ? e.message : "Something went wrong");
+      }
+    },
+    [kind, router],
+  );
 
   const busy = status === "sending" || status === "queued" || status === "running";
+  return { status, message, busy, start };
+}
+
+/** Analyze / Backtest button. */
+export default function RequestButton({
+  kind,
+  symbol,
+  label,
+  variant = "default",
+  size = "lg",
+}: {
+  kind: "analyze" | "backtest";
+  symbol?: string;
+  label: string;
+  variant?: "default" | "outline";
+  size?: "default" | "lg";
+}) {
+  const { status, message, busy, start } = useWorkerRequest(kind);
   const hint =
     message ??
     (status === "queued" ? (kind === "backtest" ? "Usually 10 to 25 minutes" : "Usually 1 to 2 minutes") : null);
   return (
     <div className="relative">
-      <Button onClick={start} disabled={busy} variant={variant} size={size} className="min-w-24">
+      <Button
+        onClick={() => start(kind === "analyze" ? { symbol } : {})}
+        disabled={busy}
+        variant={variant}
+        size={size}
+        className="min-w-24"
+      >
         {busy && <Loader2 className="animate-spin" aria-hidden />}
         {busy ? LABEL[status] : label}
       </Button>

@@ -51,7 +51,8 @@ function KairosPlanNote({ k, trade, m }: { k: KairosAtEntry | null; trade: Trade
   const list = (tps: number[]) => tps.map((p) => price(p, m.currency, m.rate)).join(", ");
   return (
     <p className="rounded-lg bg-raised px-3 py-2 text-xs text-muted-foreground">
-      Kairos&apos;s plan at that moment: stop loss <span className="num">{price(plan.stop, m.currency, m.rate)}</span>, targets{" "}
+      Kairos&apos;s plan {k?.replanned ? "(its rules applied to your buy price)" : "at that moment"}: stop loss{" "}
+      <span className="num">{price(plan.stop, m.currency, m.rate)}</span>, targets{" "}
       <span className="num">{list(plan.tps)}</span>.
       {Math.abs(plan.stop / trade.stop - 1) < 0.001 ? " You used the same stop loss." : " You chose your own stop loss."}
     </p>
@@ -129,6 +130,8 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
   const mine = trade.source === "manual";
   // For your own trades: what Kairos said about this coin when you bought
   const kairos = (entry.kairos ?? null) as KairosAtEntry | null;
+  // A "buy at a price" order that turned into this trade
+  const order = (entry.order ?? null) as { placed_at: string; limit_price: number } | null;
 
   return (
     <>
@@ -136,7 +139,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
         title={mine ? `My ${coin(trade.symbol)} practice trade` : `${coin(trade.symbol)} practice trade`}
         sub={
           <>
-            {mine ? "You bought" : "Kairos bought"} {dateTime(trade.opened_at)}
+            {mine ? (trade.entry_kind === "limit" ? "Bought at your price" : "You bought") : "Kairos bought"} {dateTime(trade.opened_at)}
             {closed ? ` · finished ${dateTime(trade.closed_at)}` : " · still open"} ·{" "}
             <Link href={mine ? "/practice" : "/kairos"} className="hover:text-foreground">
               {mine ? "Back to my practice" : "Back to Kairos trades"}
@@ -224,7 +227,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
             <div className="flex flex-col gap-4">
               <PlanLine trade={trade} m={m} />
               {mine && <KairosPlanNote k={kairos} trade={trade} m={m} />}
-              <TradeTimeline trade={trade} invested={invested} m={m} />
+              <TradeTimeline trade={trade} invested={invested} m={m} order={order} />
               <p className="flex items-center text-xs text-muted-foreground">
                 Prices and money include the exchange fee. <Hint term="fees" />
               </p>

@@ -5,7 +5,7 @@ import { useEffect } from "react";
 
 import { getBrowserClient } from "@/lib/supabase/browser";
 
-const TABLES = ["reports", "paper_trades", "performance_snapshots", "analysis_requests"];
+const TABLES = ["reports", "paper_trades", "performance_snapshots", "analysis_requests", "practice_orders", "hot_lists"];
 
 /** Listens to Supabase Realtime and refreshes the page data when the worker
  *  writes something new. No polling (spec 13.7). */

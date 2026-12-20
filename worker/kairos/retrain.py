@@ -24,6 +24,9 @@ def log(msg: str) -> None:
 def run(interval: str | None = None) -> int:
     interval = interval or config.BASE_INTERVAL
     db = DB()
+    if db.backup_run_not_needed("retrain", 12 * 60):
+        log("retrain: already done by the Supabase timer")
+        return 0
     run_id = db.start_run("retrain")
     try:
         result, data = backtest.evaluate(config.WATCHLIST, interval)

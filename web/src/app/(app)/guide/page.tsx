@@ -97,6 +97,7 @@ export default function GuidePage() {
               trade to see why it won or lost.
             </>,
             "The Analyze button never opens a practice trade. Otherwise you could press it until it said PUMP, and the test wouldn't be fair.",
+            "News brake: if big bad news about a coin came out in the last day, like a hack or a ban, Kairos turns a PUMP into SKIP and waits. It counts each time whether waiting avoided a loss or missed a win.",
           ]}
         />
         <p className="mt-4 text-sm text-muted-foreground">
@@ -112,13 +113,29 @@ export default function GuidePage() {
               On the <Link href="/practice" className="text-gold hover:underline">My practice</Link> page, start your own practice
               account. It is separate from Kairos&apos;s.
             </>,
-            "On any coin's report, press \"Trade it myself\". Kairos's suggested stop loss and targets are filled in for you, whatever it said. Change them if you like; \"Use Kairos's plan\" puts them back.",
+            "On any coin's report, press \"Trade it myself\". The page shows the chart, Kairos's full check and your form side by side. Kairos's stop loss and targets are filled in for you, whatever it said. Change them if you like; \"Use Kairos's plan\" puts them back. Your lines move on the chart as you type.",
+            "If Kairos's check is out of date (a new 4-hour bar has closed since), the page asks for a fresh check by itself. It takes about 1 to 2 minutes. \"Check again\" asks for one any time. A check never buys anything.",
+            "If the price moved a lot since the check, a warning says so. The plan then uses Kairos's own rules at the new price, but the call (PUMP, SKIP, DUMP) is still from the last check.",
             "Pick how much pretend money to put in. The page shows how much you would lose if the stop loss is hit. Most traders keep that to 1% or 2% of their money.",
-            "You buy at the price of the moment you press the button. Every hour Kairos checks your stop loss and targets, with the same rules and fees as its own trades.",
+            "Buy now buys at the price of the moment you press the button. Buy at a price waits until the price falls to your price (for 1, 3 or 7 days), then buys there. If the price never gets there, nothing is bought. Every hour Kairos checks your orders, stop losses and targets, with the same rules and fees as its own trades.",
             "Your trades have no time limit. Press \"Sell now\" whenever you want out.",
             "The My practice page shows you vs Kairos, and whether following Kairos helped you. After 30 finished trades each, you can start to see who does better.",
           ]}
         />
+      </Panel>
+
+      <Panel title="Hot coins">
+        <div className="flex flex-col gap-3 text-sm leading-relaxed">
+          <p>
+            Every hour Kairos reads the crypto news and looks at all big coins (traded at least $50M a day). A coin is{" "}
+            <strong>hot</strong> when it is in several news stories today and is traded much more than on a usual day. The Dashboard
+            shows up to 5, with the headlines, a one-line reason written by the AI, and Kairos&apos;s answer from the chart alone.
+          </p>
+          <p>
+            Hot does not mean the price will go up. Prices often jump on news and then fall back. The Dashboard keeps score: for every
+            hot coin it checks the price 24 hours later. Wait for 30 results before trusting it either way.
+          </p>
+        </div>
       </Panel>
 
       <Panel title="Before using real money">

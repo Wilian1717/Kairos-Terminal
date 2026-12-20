@@ -59,17 +59,19 @@ def load_1h(symbol: str, start: str = config.HISTORY_START,
     return history.astype(float)
 
 
-def resample(df_1h: pd.DataFrame, interval: str) -> pd.DataFrame:
+def resample(df_1h: pd.DataFrame, interval: str, offset_hours: int = 0) -> pd.DataFrame:
     """Build bigger candles (like 4h) from 1h candles.
 
     Buckets start at 00:00 UTC like Binance's own 4h candles. A bucket with a
     missing hour is dropped instead of being half-built.
+    offset_hours=1 shifts the buckets to start at 01:00, 05:00, 09:00 and so on:
+    "rolling" 4h candles, used to test a Kairos that checks every hour.
     """
     hours = INTERVAL_HOURS[interval]
     if hours == 1:
         return df_1h
     rule = f"{hours}h"
-    grouped = df_1h.resample(rule, label="left", closed="left")
+    grouped = df_1h.resample(rule, label="left", closed="left", offset=pd.Timedelta(hours=offset_hours))
     out = grouped.agg({"open": "first", "high": "max", "low": "min", "close": "last",
                        "volume": "sum", "quote_volume": "sum"})
     counts = grouped["close"].count()

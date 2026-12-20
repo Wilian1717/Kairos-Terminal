@@ -1,10 +1,12 @@
 """Hourly paper check (spec section 3 flow 3, section 8 and 10).
 
-1. Replay every open paper trade on closed 1h candles (same rules as the backtest).
-2. On exit: cause tags + a short AI "why".
-3. Loss-limit pause and equity per account.
-4. Score DUMP warnings whose horizon has passed.
-5. Save a performance snapshot (so pages load fast) and a heartbeat.
+1. Your "buy at a price" orders: bought when the price reaches yours (1-minute candles).
+2. Replay every open paper trade on closed 1h candles (same rules as the backtest).
+3. On exit: cause tags + a short AI "why".
+4. Loss-limit pause and equity per account.
+5. Score DUMP warnings and news brakes whose horizon has passed.
+6. Save a performance snapshot (so pages load fast) and a heartbeat.
+7. The hot coins list, and its 24-hour scoreboard.
 Also: USD/IDR rate once a day, a monthly AI summary, and small clean-ups.
 """
 
@@ -13,8 +15,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from kairos import ai, config, http, safety
-from kairos.analyze import ensure_accounts, ensure_settings
+from kairos import ai, config, hot, http, safety
+from kairos.analyze import ensure_accounts, ensure_settings, load_active_model
 from kairos.data.market import get_provider
 from kairos.db import DB, now_iso
 from kairos.labels import triple_barrier
@@ -22,6 +24,7 @@ from kairos.performance import cause_tags, equity_curve, max_drawdown, patterns,
 from kairos.trading import simulate_trade
 
 HOUR = pd.Timedelta(hours=1)
+MINUTE = pd.Timedelta(minutes=1)
 
 
 def log(msg: str) -> None:
@@ -51,6 +54,74 @@ def update_fx(db: DB) -> None:
         log("fx: failed")
 
 
+# ---------------------------------------------------------------- "buy at a price" orders
+
+def fill_orders(db: DB) -> dict:
+    """Your waiting orders: bought in the first minute the price reaches yours.
+
+    Every whole minute after you placed the order counts, so a quick dip is never
+    missed, even when a run is late. If the price opened below yours, you get
+    that better price (like a real exchange). Unfilled orders end at their expiry.
+    """
+    provider = get_provider()
+    orders = db.select("practice_orders", {"status": "eq.waiting"}, order="placed_at.asc")
+    stats = {"waiting": len(orders), "filled": 0, "expired": 0}
+    now = pd.Timestamp.now(tz="UTC").floor("min")
+    for o in orders:
+        start = ts(o["checked_until"] or o["placed_at"]).ceil("min")
+        expires = ts(o["expires_at"])
+        end = min(now, expires)
+        c = provider.klines_range(o["symbol"], "1m", start, end) if end > start else None
+        hit = c[c["low"] <= o["limit_price"]] if c is not None and len(c) else None
+        if hit is not None and len(hit):
+            t = hit.index[0]
+            price = min(float(o["limit_price"]), float(hit["open"].iloc[0]))
+            if open_from_order(db, o, t, price):
+                stats["filled"] += 1
+        elif now >= expires:
+            db.update("practice_orders", {"id": f"eq.{o['id']}", "status": "eq.waiting"},
+                      {"status": "expired", "checked_until": expires.isoformat(),
+                       "note": "The price never reached yours before the order ended."})
+            stats["expired"] += 1
+        else:
+            done_until = c.index[-1] + MINUTE if c is not None and len(c) else start
+            db.update("practice_orders", {"id": f"eq.{o['id']}", "status": "eq.waiting"},
+                      {"checked_until": done_until.isoformat()})
+    return stats
+
+
+def open_from_order(db: DB, o: dict, t: pd.Timestamp, price: float) -> bool:
+    """Turn a filled order into an open practice trade (same rules as a normal buy)."""
+    # Claim the order first: if you cancelled it a moment ago, nothing is bought
+    claimed = db.update("practice_orders", {"id": f"eq.{o['id']}", "status": "eq.waiting"},
+                        {"status": "filled", "filled_at": t.isoformat(), "fill_price": price})
+    if not claimed:
+        return False
+    acc = db.select("paper_accounts", {"id": f"eq.{o['account_id']}"})[0]
+    open_trades = db.select("paper_trades", {"account_id": f"eq.{acc['id']}", "status": "eq.open"})
+    value = acc["start_balance_usd"] * acc["equity_multiplier"]
+    size = min(o["amount_usd"] / value, safety.available_size(open_trades))
+    problem = None
+    if not safety.can_open(o["symbol"], open_trades):
+        problem = "You already had an open trade on this coin, so the order was not bought."
+    elif size < 0.0005:
+        problem = "Not enough free practice money when the price was reached."
+    if problem:
+        db.update("practice_orders", {"id": f"eq.{o['id']}"}, {"status": "cancelled", "note": problem})
+        return False
+    trade = db.insert("paper_trades", {
+        "account_id": acc["id"], "symbol": o["symbol"], "opened_at": t.isoformat(), "entry": price,
+        "stop": o["stop"], "tps": o["tps"], "tp_fracs": o.get("tp_fracs"), "size_pct": size,
+        "source": "manual", "time_limit_hours": None, "entry_kind": "limit",
+    })[0]
+    db.insert("trade_snapshots", {"trade_id": trade["id"], "kind": "entry", "taken_at": t.isoformat(), "data": {
+        "kairos": o.get("kairos"),
+        "order": {"placed_at": o["placed_at"], "limit_price": o["limit_price"], "expires_at": o["expires_at"]},
+    }})
+    db.update("practice_orders", {"id": f"eq.{o['id']}"}, {"trade_id": trade["id"]})
+    return True
+
+
 # ---------------------------------------------------------------- open trades
 
 def update_trades(db: DB, btc_1h: pd.DataFrame) -> dict:
@@ -70,12 +141,17 @@ def update_trades(db: DB, btc_1h: pd.DataFrame) -> dict:
         close_price = None
         if close_at is not None:
             close_price = provider.price_at(sym, close_at) or price_at(candles, close_at) or tr["entry"]
+        now = pd.Timestamp.now(tz="UTC")
+        # Your trades start in the middle of an hour: check that first hour minute by minute
+        first_minutes = None
+        if tr.get("source") == "manual" and opened != opened.floor("h"):
+            first_minutes = provider.klines_range(sym, "1m", opened.floor("min"), min(opened.ceil("h"), now))
         res = simulate_trade(opened, tr["entry"], tr["stop"], tr["tps"], candles,
                              fractions=tr.get("tp_fracs"),
                              time_stop_hours=tr.get("time_limit_hours", config.TIME_STOP_HOURS),
-                             close_at=close_at, close_price=close_price)
+                             close_at=close_at, close_price=close_price,
+                             limit_entry=tr.get("entry_kind") == "limit", first_minutes=first_minutes)
         values = {"fills": res.fills, "tp_hits": res.tp_hits}
-        now = pd.Timestamp.now(tz="UTC")
 
         # Hourly snapshot while open (spec 10): BTC move, new headlines, volume
         btc_entry, btc_now = price_at(btc_1h, opened), price_at(btc_1h, now)
@@ -186,27 +262,49 @@ def monthly_summary(db: DB, acc: dict, trades: list[dict]) -> None:
     db.insert("monthly_summaries", {"account_id": acc["id"], "month": str(month_start.date()), "text": text})
 
 
-# ---------------------------------------------------------------- DUMP warnings (6.7)
+# ---------------------------------------------------------------- DUMP warnings (6.7) and news brakes
+
+def barrier_label(provider, w: dict, now: pd.Timestamp) -> float | None:
+    """After a call: did the price rise 1R first (+1), fall 1R first (-1) or neither (0)?
+    R = 1.5 x ATR at the call, the same rule as the model's labels. None = not over yet."""
+    start = ts(w["candle_close"])
+    end = start + pd.Timedelta(hours=w["horizon_hours"])
+    if end > now:
+        return None  # horizon not over yet
+    c = provider.klines_since(w["symbol"], "1h", start)
+    c = c[c.index < end]
+    if c.empty:
+        return None
+    high = np.r_[w["entry"], c["high"].to_numpy()]
+    low = np.r_[w["entry"], c["low"].to_numpy()]
+    close = np.r_[w["entry"], c["close"].to_numpy()]
+    return float(triple_barrier(high, low, close, np.full(len(high), w["atr"]), len(c), config.BARRIER_ATR_MULT)[0])
+
 
 def resolve_dump_warnings(db: DB) -> int:
     provider = get_provider()
     now = pd.Timestamp.now(tz="UTC")
     done = 0
     for w in db.select("dump_warnings", {"resolved_at": "is.null"}):
-        start = ts(w["candle_close"])
-        end = start + pd.Timedelta(hours=w["horizon_hours"])
-        if end > now:
-            continue  # horizon not over yet
-        c = provider.klines_since(w["symbol"], "1h", start)
-        c = c[c.index < end]
-        if c.empty:
+        label = barrier_label(provider, w, now)
+        if label is None:
             continue
-        # Same rule as the labels: fell 1R before rising 1R (R = 1.5 x ATR at the call)
-        high = np.r_[w["entry"], c["high"].to_numpy()]
-        low = np.r_[w["entry"], c["low"].to_numpy()]
-        close = np.r_[w["entry"], c["close"].to_numpy()]
-        label = triple_barrier(high, low, close, np.full(len(high), w["atr"]), len(c), config.BARRIER_ATR_MULT)[0]
         db.update("dump_warnings", {"id": f"eq.{w['id']}"}, {"resolved_at": now_iso(), "success": bool(label == -1)})
+        done += 1
+    return done
+
+
+def resolve_news_brakes(db: DB) -> int:
+    """Each time big bad news stopped a buy: would that buy have won or lost?"""
+    provider = get_provider()
+    now = pd.Timestamp.now(tz="UTC")
+    done = 0
+    for b in db.select("news_brakes", {"resolved_at": "is.null"}):
+        label = barrier_label(provider, b, now)
+        if label is None:
+            continue
+        outcome = "win_missed" if label == 1 else "loss_avoided" if label == -1 else "neither"
+        db.update("news_brakes", {"id": f"eq.{b['id']}"}, {"resolved_at": now_iso(), "outcome": outcome})
         done += 1
     return done
 
@@ -219,20 +317,32 @@ def cleanup(db: DB) -> None:
     db.delete("runs", {"started_at": f"lt.{(now - pd.Timedelta(days=30)).isoformat()}"})
     db.delete("trade_snapshots", {"kind": "eq.update",
                                   "taken_at": f"lt.{(now - pd.Timedelta(days=180)).isoformat()}"})
+    db.delete("hot_lists", {"created_at": f"lt.{(now - pd.Timedelta(days=3)).isoformat()}"})  # pages show the newest
 
 
 def run() -> int:
     db = DB()
+    if db.backup_run_not_needed("paper", 40):
+        log("paper check: already done by the Supabase timer")
+        return 0
     run_id = db.start_run("paper")
     details: dict = {}
     try:
         settings = ensure_settings(db)
         accounts = ensure_accounts(db, settings)
         update_fx(db)
+        details["orders"] = fill_orders(db)
         btc_1h = get_provider().klines("BTCUSDT", "1h", 1000)
         details["trades"] = update_trades(db, btc_1h)
         update_accounts(db, settings, db.select("paper_accounts", order="created_at.asc"))
         details["dump_resolved"] = resolve_dump_warnings(db)
+        details["brakes_resolved"] = resolve_news_brakes(db)
+        try:  # the hot list is extra: a failure here must not fail the trade check
+            model, model_row = load_active_model(db)
+            details["hot"] = hot.build(db, get_provider(), model, model_row, settings.get("risk_pct", config.RISK_PCT))
+            details["hot_scored"] = hot.score_picks(db, get_provider())
+        except Exception as e:
+            details["hot_error"] = f"{type(e).__name__}: {str(e)[:200]}"
         cleanup(db)
         db.finish_run(run_id, "ok", details)
         log("paper check: ok")

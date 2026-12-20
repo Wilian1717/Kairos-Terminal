@@ -15,3 +15,8 @@ export function chartEndAfter(iso: string, hours = 24): number {
 export function hoursSince(iso: string | null | undefined): number {
   return iso ? Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600e3) : 0;
 }
+
+/** The time of this request (ms). Server pages pass it down, so the browser shows the same moment. */
+export function nowMs(): number {
+  return Date.now();
+}

@@ -17,7 +17,7 @@ from kairos.db import DB, now_iso
 from kairos.features import compute_features
 from kairos.model import KairosModel
 from kairos.news import failed_sources, fetch_news
-from kairos.report import build_report
+from kairos.report import build_report, confidence
 
 
 def log(msg: str) -> None:
@@ -109,6 +109,9 @@ def analyze_symbol(db: DB, symbol: str, model: KairosModel | None, model_row: di
         raise RuntimeError("not enough candle history for this coin")
     volume = provider.quote_volume_24h(symbol)
     feats = compute_features(candles, interval, symbol, btc_cache[interval])
+    if scheduled and db.select("reports", {"symbol": f"eq.{symbol}", "candle_time": f"eq.{feats.index[-1].isoformat()}",
+                                           "scheduled": "eq.true"}, select="id", limit=1):
+        return {"skipped": "already checked this candle"}  # GitHub's backup timer repeated a run
     proba = model.predict_proba(feats.iloc[[-1]])[0] if model else None
     hit_table = (model_row or {}).get("metrics", {}).get("hit_rates_by_bucket")
     rep = build_report(symbol, interval, candles, feats, proba, hit_table, volume,
@@ -121,12 +124,23 @@ def analyze_symbol(db: DB, symbol: str, model: KairosModel | None, model_row: di
     out = ai.explain_report(rep, news)
     ai_news = {n.id: n.model_dump() for n in out.news} if out else {}
 
+    # Safety rule: big bad news about the coin turns a PUMP into SKIP (never the other way)
+    brake = safety.news_brake(rep["call"], symbol, news, ai_news)
+    if brake:
+        brake["was"] = {"call": rep["call"], "confidence": rep["confidence"], "stop_loss": rep["stop_loss"],
+                        "tps": rep["tps"], "size_pct": rep["size_pct"]}
+        rep.update({"call": "SKIP", "confidence": confidence("SKIP", rep["p_up"], rep["p_down"]),
+                    "stop_loss": None, "tps": [], "size_pct": None, "news_brake": brake})
+        again = ai.explain_report(rep, news)  # explain the wait, with the headline as the reason
+        if again and out:
+            out = again.model_copy(update={"news": out.news})  # keep the ratings that pulled the brake
+
     row = db.insert("reports", {
         "symbol": symbol, "interval": interval, "candle_time": rep["candle_time"], "call": rep["call"],
         "p_up": rep["p_up"], "p_down": rep["p_down"], "confidence": rep["confidence"],
         "entry": rep["entry"], "stop_loss": rep["stop_loss"], "tps": rep["tps"], "size_pct": rep["size_pct"],
         "atr": rep["atr"], "levels": rep["levels"], "indicators": rep["indicators"], "tags": rep["tags"],
-        "plan": rep.get("plan"),
+        "plan": rep.get("plan"), "news_brake": rep.get("news_brake"),
         "chart_explanation": out.chart_explanation if out else None,
         "news_summary": out.news_summary if out else None,
         "risk_notes": out.risk_notes if out else None, "ai_ok": out is not None,
@@ -145,6 +159,14 @@ def analyze_symbol(db: DB, symbol: str, model: KairosModel | None, model_row: di
     opened = 0
     if rep["call"] == "PUMP" and scheduled and not rep["paused"]:
         opened = open_paper_trades(db, row, rep, feats.iloc[-1], news, ai_news, accounts)
+    if brake:
+        # Scored later (paper run): did the brake avoid a loss or miss a win?
+        bar = pd.Timedelta(hours=INTERVAL_HOURS[interval])
+        db.insert("news_brakes", {
+            "report_id": row["id"], "symbol": symbol,
+            "candle_close": (pd.Timestamp(rep["candle_time"]) + bar).isoformat(),
+            "entry": rep["entry"], "atr": rep["atr"], "horizon_hours": rep["horizon_hours"],
+            "headline": {k: v for k, v in brake.items() if k != "was"}})
     if rep["call"] == "DUMP":
         bar = pd.Timedelta(hours=INTERVAL_HOURS[interval])
         db.insert("dump_warnings", {
@@ -180,8 +202,11 @@ def run(symbol: str | None = None, request_id: str | None = None) -> int:
                 info = analyze_symbol(db, s, model, model_row, settings, accounts, btc_cache,
                                       scheduled=symbol is None)
                 details["symbols"][s] = {k: v for k, v in info.items() if k != "report_id"}
-                last_report = info["report_id"]
-                log(f"{s}: saved")
+                if info.get("report_id"):
+                    last_report = info["report_id"]
+                    log(f"{s}: saved")
+                else:
+                    log(f"{s}: skipped, already checked")
             except Exception as e:  # one bad coin must not stop the others
                 details["errors"][s] = f"{type(e).__name__}: {str(e)[:200]}"
                 log(f"{s}: failed ({type(e).__name__})")
@@ -193,7 +218,7 @@ def run(symbol: str | None = None, request_id: str | None = None) -> int:
                 "error": None if last_report else "; ".join(details["errors"].values())[:500],
                 "finished_at": now_iso()})
         db.finish_run(run_id, "ok" if ok else "error", details)
-        return 0 if last_report else 1
+        return 0 if last_report or ok else 1
     except Exception as e:
         details["fatal"] = f"{type(e).__name__}: {str(e)[:300]}"
         if request_id:

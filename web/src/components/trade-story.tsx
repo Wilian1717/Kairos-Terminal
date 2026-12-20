@@ -56,7 +56,7 @@ export function PlanLine({ trade, m }: { trade: Trade; m: Money }) {
   );
 }
 
-function stepText(kind: string, n: number, hasMore: boolean, who: string): { title: string; note?: string } {
+function stepText(kind: string, n: number, hasMore: boolean, who: string, limit: boolean): { title: string; note?: string } {
   if (kind.startsWith("tp")) {
     return {
       title: `Target ${kind.slice(2)} reached`,
@@ -73,12 +73,26 @@ function stepText(kind: string, n: number, hasMore: boolean, who: string): { tit
     case "manual":
       return { title: "You pressed Sell now", note: "Everything left was sold at the price of that minute." };
     default:
-      return { title: n === 0 ? "Bought" : "Sold" };
+      return n === 0 && limit
+        ? { title: "Your price was reached", note: "Bought at your price, so there was no slippage. The exchange fee still applies." }
+        : { title: n === 0 ? "Bought" : "Sold" };
   }
 }
 
-/** Every buy and sell of one trade, as a timeline. */
-export function TradeTimeline({ trade, invested, m, live }: { trade: Trade; invested: number; m: Money; live?: ReactNode }) {
+/** Every buy and sell of one trade, as a timeline. `order`: the "buy at a price" order it came from. */
+export function TradeTimeline({
+  trade,
+  invested,
+  m,
+  live,
+  order,
+}: {
+  trade: Trade;
+  invested: number;
+  m: Money;
+  live?: ReactNode;
+  order?: { placed_at: string; limit_price: number } | null;
+}) {
   const { steps } = tradeSteps(trade, invested);
   const name = coin(trade.symbol);
   const who = trade.source === "manual" ? "you" : "Kairos";
@@ -87,8 +101,20 @@ export function TradeTimeline({ trade, invested, m, live }: { trade: Trade; inve
 
   return (
     <ol className="relative flex flex-col gap-4 border-l border-border pl-5">
+      {order && (
+        <li className="relative">
+          <span className="absolute top-1.5 -left-[25px] size-2.5 rounded-full bg-gold ring-4 ring-card" />
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span className="text-sm font-medium">You placed an order</span>
+            <span className="num text-xs text-muted-foreground">{dateTime(order.placed_at)}</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Buy {name} when the price falls to <span className="num text-foreground">{price(order.limit_price, m.currency, m.rate)}</span>.
+          </p>
+        </li>
+      )}
       {steps.map((s, i) => {
-        const t = stepText(s.fill.kind, i, trade.tps.length > 1, who);
+        const t = stepText(s.fill.kind, i, trade.tps.length > 1, who, trade.entry_kind === "limit");
         return (
           <li key={i} className="relative">
             <span className={`absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-card ${dot[s.fill.kind] ?? "bg-up"}`} />

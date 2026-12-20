@@ -76,6 +76,15 @@ REPORT_SCHEMA = {
     "required": ["chart_explanation", "news_summary", "news", "risk_notes"],
 }
 WHY_SCHEMA = {"type": "object", "properties": {"why": {"type": "string"}}, "required": ["why"]}
+HOT_SCHEMA = {
+    "type": "object",
+    "properties": {"coins": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"coin": {"type": "string"}, "why": {"type": "string"}},
+        "required": ["coin", "why"],
+    }}},
+    "required": ["coins"],
+}
 SUMMARY_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}
 
 last_error: str | None = None   # why the last AI call failed (stored in the private run log)
@@ -206,6 +215,11 @@ def build_payload(report: dict, news: list[dict]) -> dict:
         "tags": report.get("tags", {}),
         "low_liquidity": report.get("low_liquidity", False),
         "cooling_down": report.get("paused", False),
+        # Set when big bad news turned a PUMP into SKIP (safety rule, not the AI's choice)
+        "news_brake": None if not report.get("news_brake") else {
+            "headline": report["news_brake"]["title"],
+            "meaning": "The chart alone pointed up, but this big bad headline about the coin "
+                       "made Kairos wait (a safety rule)."},
         "headlines": [{"id": n["id"], "title": n["title"], "source": n["source"],
                        "published_at": n["published_at"][:16].replace("T", " ") + " UTC"}
                       for n in news],
@@ -248,6 +262,31 @@ def explain_report(report: dict, news: list[dict]) -> AIOutput | None:
         news=tags,
         risk_notes=[t for t in (guard_text(x, allowed) for x in raw.risk_notes[:3]) if t],
     )
+
+
+def explain_hot(coins: list[dict]) -> dict[str, str] | None:
+    """One short line per hot coin: why it is in the news, from its headlines only.
+    One request for the whole list. Returns {coin: line}, or None if the AI fails."""
+    payload = [{"coin": c["coin"], "change_24h_pct": c["change_24h_pct"],
+                "traded_vs_usual_day": c["volume_ratio"], "headlines": c["headlines"]} for c in coins]
+    user = ("Coins that are in the news today (JSON):\n" + json.dumps(payload) + "\n\n"
+            "For each coin, write ONE short sentence (max 25 words) saying why it is in the news, "
+            "using only its headlines. Plain words for a beginner. No advice, no predictions. "
+            'Reply as JSON: {"coins": [{"coin": "PEPE", "why": "..."}]}')
+    try:
+        raw = parse_json(chat([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}],
+                              schema=HOT_SCHEMA, max_tokens=700))
+    except Exception as e:
+        _fail(e)
+        return None
+    allowed = allowed_numbers(payload)
+    known = {c["coin"] for c in coins}
+    out = {}
+    for item in raw.get("coins", []):
+        coin, why = str(item.get("coin", "")).upper(), guard_text(str(item.get("why", "")), allowed)
+        if coin in known and why:
+            out[coin] = why
+    return out
 
 
 def explain_trade(info: dict) -> str | None:

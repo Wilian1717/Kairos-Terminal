@@ -135,3 +135,43 @@ def test_stop_before_sell_now_still_counts():
 def test_kairos_trades_still_use_the_30_25_20_15_10_split():
     r = run([(104, 101), (106, 103.6), (115, 106)])
     assert [f["frac"] for f in r.fills[1:]] == [0.30, 0.25, 0.20, 0.15, 0.10]
+
+
+# ---------------------------------------------------------------- "buy at a price" and the first hour
+
+def minutes(rows, start):
+    """rows: (open, high, low, close) per minute from start."""
+    idx = pd.date_range(start, periods=len(rows), freq="1min")
+    return pd.DataFrame(rows, columns=["open", "high", "low", "close"], index=idx)
+
+
+def test_limit_buy_has_no_slippage_on_the_buy():
+    market = run([(101, 99), (100, 96)], fee=0.0, slip=0.01)
+    limit = run([(101, 99), (100, 96)], fee=0.0, slip=0.01, limit_entry=True)
+    assert market.fills[0]["price"] == pytest.approx(101.0)
+    assert limit.fills[0]["price"] == pytest.approx(100.0)
+    assert limit.r_multiple > market.r_multiple  # same exit, better buy
+
+
+def test_first_minutes_catch_a_stop_inside_the_first_hour():
+    start = T0 + pd.Timedelta(minutes=30)          # bought at 00:30
+    first = minutes([(100, 100.2, 99.5, 99.8), (99.8, 99.9, 96.0, 96.4)], start)  # 00:31 dips to the stop
+    later = candles([(110, 100)])                  # the 01:00 candle (not reached)
+    later.index = later.index + pd.Timedelta(hours=1)
+    r = simulate_trade(start, 100.0, 96.5, TPS, later, fee_rate=0, slippage=0, first_minutes=first)
+    assert r.exit_reason == "stop"
+    assert r.closed_at == start + pd.Timedelta(minutes=2)
+
+
+def test_without_first_minutes_the_replay_starts_at_the_next_hour():
+    start = T0 + pd.Timedelta(minutes=30)
+    c = candles([(110, 96), (101, 99)])            # 00:00 candle touches the stop, but before we bought
+    r = simulate_trade(start, 100.0, 96.5, TPS, c, fee_rate=0, slippage=0)
+    assert r.status == "open"
+
+
+def test_minutes_before_the_buy_are_ignored():
+    start = T0 + pd.Timedelta(minutes=30)
+    first = minutes([(100, 100, 90, 95)], T0 + pd.Timedelta(minutes=10))   # 00:10, before the buy
+    r = simulate_trade(start, 100.0, 96.5, TPS, candles([]), fee_rate=0, slippage=0, first_minutes=first)
+    assert r.status == "open"

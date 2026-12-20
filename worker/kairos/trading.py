@@ -15,6 +15,7 @@ import pandas as pd
 from kairos import config
 
 HOUR = pd.Timedelta(hours=1)
+MINUTE = pd.Timedelta(minutes=1)
 
 
 @dataclass
@@ -35,7 +36,9 @@ def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list
                    fractions: list[float] | None = None,
                    time_stop_hours: int | None = config.TIME_STOP_HOURS,
                    close_at: pd.Timestamp | None = None,
-                   close_price: float | None = None) -> TradeResult:
+                   close_price: float | None = None,
+                   limit_entry: bool = False,
+                   first_minutes: pd.DataFrame | None = None) -> TradeResult:
     """Replay one long trade on closed 1h candles that start at or after `opened_at`.
 
     Rules (spec 8): sell 30/25/20/15/10% at TP1..TP5, move the stop to the
@@ -48,11 +51,15 @@ def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list
     - time_stop_hours=None: no time limit
     - close_at/close_price: you pressed "Sell now" at close_at, so whatever is
       still held is sold at close_price (candles after that moment are ignored)
+    - limit_entry: a "buy at a price" order filled at exactly `entry` (no slippage on the buy)
+    - first_minutes: 1-minute candles from the start until the next full hour, for
+      trades that start in the middle of an hour (yours). Without them the replay
+      starts at the next full hour, like Kairos's own trades.
     """
     if fractions is None:
         fractions = config.TP_EXIT_FRACTIONS if len(tps) == len(config.TP_EXIT_FRACTIONS) \
             else [1 / len(tps)] * len(tps)   # fewer targets: sell an equal share at each
-    entry_fill = entry * (1 + slippage)            # we buy a bit higher than planned
+    entry_fill = entry if limit_entry else entry * (1 + slippage)   # a market buy pays a bit more
     cost = entry_fill * (1 + fee_rate)             # money spent per coin, fee included
     res = TradeResult(status="open", tp_hits=[False] * len(tps))
     res.fills.append({"time": opened_at.isoformat(), "kind": "entry", "price": entry_fill,
@@ -73,11 +80,19 @@ def simulate_trade(opened_at: pd.Timestamp, entry: float, stop: float, tps: list
         res.status, res.exit_reason, res.closed_at = "closed", reason, t
         res.remaining = max(0.0, res.remaining)
 
-    bars = candles_1h[candles_1h.index >= opened_at]
+    # (start, end, open, high, low, close) of every candle to replay, oldest first
+    rows = []
+    hour_start = opened_at.ceil("h")
+    if first_minutes is not None and len(first_minutes):
+        m = first_minutes[(first_minutes.index >= opened_at) & (first_minutes.index + MINUTE <= hour_start)]
+        rows += [(t, t + MINUTE, o, h, lo, c) for t, o, h, lo, c in
+                 zip(m.index, m["open"], m["high"], m["low"], m["close"])]
+    bars = candles_1h[candles_1h.index >= hour_start]
+    rows += [(t, t + HOUR, o, h, lo, c) for t, o, h, lo, c in
+             zip(bars.index, bars["open"], bars["high"], bars["low"], bars["close"])]
     if close_at is not None:
-        bars = bars[bars.index + HOUR <= close_at]   # only candles that finished before "Sell now"
-    for t, o, h, lo, c in zip(bars.index, bars["open"], bars["high"], bars["low"], bars["close"]):
-        bar_end = t + HOUR
+        rows = [r for r in rows if r[1] <= close_at]   # only candles that finished before "Sell now"
+    for t, bar_end, o, h, lo, c in rows:
         # 1) Stop first (conservative). If the candle opened below the stop, we get the open.
         if lo <= cur_stop:
             sell(bar_end, "breakeven" if res.tp_hits[0] else "stop", min(cur_stop, o), res.remaining)

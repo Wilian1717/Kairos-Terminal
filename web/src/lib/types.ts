@@ -1,5 +1,7 @@
 // Row shapes from the Supabase tables (see supabase/migrations).
 
+import type { PlanRules } from "./kairos-rules";
+
 export type Call = "PUMP" | "DUMP" | "SKIP";
 export type Currency = "USD" | "IDR";
 
@@ -38,11 +40,37 @@ export interface Report {
   ai_ok: boolean;
   model_version: string | null;
   /** Where Kairos would put the stop loss and targets if you bought now (every call). */
-  plan: { stop: number; tps: number[] } | null;
+  plan: ReportPlan | null;
+  /** Set when big bad news turned a PUMP into SKIP */
+  news_brake: NewsBrake | null;
   horizon_hours: number | null;
   paused: boolean;
   low_liquidity: boolean;
   scheduled: boolean;
+}
+
+export interface ReportPlan {
+  stop: number;
+  tps: number[];
+  // What Kairos's rules need to make the same kind of plan at another price
+  // (saved on checks from 20 Dec 2026 on)
+  entry?: number;
+  atr?: number;
+  swing_lows?: number[];
+  levels?: number[];
+  rules?: PlanRules;
+}
+
+/** The headline that stopped a buy, and what Kairos had said before it. */
+export interface NewsBrake {
+  title: string;
+  url: string | null;
+  source: string | null;
+  published_at: string | null;
+  sentiment: number | null;
+  importance: number | null;
+  type: string | null;
+  was?: { call: Call; confidence: number | null; stop_loss: number | null; tps: Tp[]; size_pct: number | null };
 }
 
 export interface NewsItem {
@@ -117,6 +145,88 @@ export interface Trade {
   time_limit_hours: number | null;
   /** when you pressed "Sell now" */
   close_requested_at: string | null;
+  /** market: bought at the price of that moment. limit: your "buy at a price" order was reached. */
+  entry_kind: "market" | "limit";
+}
+
+/** A "buy at a price" order: bought when the price falls to limit_price. */
+export interface PracticeOrder {
+  id: string;
+  account_id: string;
+  symbol: string;
+  limit_price: number;
+  amount_usd: number;
+  stop: number;
+  tps: number[];
+  tp_fracs: number[] | null;
+  placed_at: string;
+  expires_at: string;
+  status: "waiting" | "filled" | "cancelled" | "expired";
+  checked_until: string | null;
+  filled_at: string | null;
+  fill_price: number | null;
+  trade_id: string | null;
+  cancelled_at: string | null;
+  note: string | null;
+  kairos: KairosAtEntry | null;
+}
+
+/** Kairos's answer for a hot coin, from the chart alone (no news, no AI). */
+export interface HotKairos {
+  call: Call;
+  confidence: number | null;
+  p_up: number | null;
+  p_down: number | null;
+  candle_time: string;
+  /** one of the coins Kairos learned from */
+  trained_on: boolean;
+}
+
+export interface HotCoin {
+  symbol: string;
+  price: number;
+  /** 0.05 = +5% in 24 hours */
+  change_24h: number | null;
+  quote_volume: number;
+  /** traded today ÷ a usual day */
+  volume_ratio: number;
+  news_count: number;
+  headlines: { title: string; url: string | null; source: string | null; published_at: string | null }[];
+  why: string | null;
+  why_at: string | null;
+  kairos: HotKairos | null;
+}
+
+export interface HotList {
+  id: string;
+  created_at: string;
+  coins: HotCoin[];
+  scanned: number;
+  headlines: number;
+}
+
+export interface HotPick {
+  id: string;
+  symbol: string;
+  listed_at: string;
+  price: number;
+  change_24h: number | null;
+  volume_ratio: number | null;
+  news_count: number | null;
+  call: Call | null;
+  price_after: number | null;
+  change_after: number | null;
+  scored_at: string | null;
+}
+
+export interface NewsBrakeRow {
+  id: string;
+  report_id: string;
+  symbol: string;
+  created_at: string;
+  headline: NewsBrake;
+  resolved_at: string | null;
+  outcome: "loss_avoided" | "win_missed" | "neither" | null;
 }
 
 /** Kairos's view of a coin at the moment you bought it (saved with your trade). */
@@ -129,6 +239,8 @@ export interface KairosAtEntry {
   tps: number[];
   /** Kairos's stop loss and targets for a buy at that moment, for any call */
   plan?: { stop: number; tps: number[] } | null;
+  /** true when the plan is Kairos's rules applied at another price (not its check's own plan) */
+  replanned?: boolean;
 }
 
 export interface Snapshot {

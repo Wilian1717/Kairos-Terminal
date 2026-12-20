@@ -9,11 +9,13 @@ import { PageTitle, Panel } from "@/components/panel";
 import { CoinSummary, TradeRow } from "@/components/trade-story";
 import { MIN_TRADES, StatTiles, TooEarly } from "@/components/trade-stats";
 import { buttonVariants } from "@/components/ui/button";
-import { getAccounts, getKairosAtEntry, getMoney, getPerformance, getTrades, kairosMain, myAccount } from "@/lib/data";
-import { coin, dateOnly, money, pct, price, signedMoney, signedPct } from "@/lib/format";
+import WaitingOrders from "@/components/waiting-orders";
+import { getAccounts, getKairosAtEntry, getMoney, getOrders, getPerformance, getTrades, kairosMain, myAccount } from "@/lib/data";
+import { coin, dateOnly, dateTime, money, pct, price, signedMoney, signedPct } from "@/lib/format";
+import { nowMs } from "@/lib/time";
 import { tradeMoney } from "@/lib/trade-math";
 import { hoursText, totals, type Totals } from "@/lib/trade-stats";
-import type { Call, Currency, KairosAtEntry, Trade } from "@/lib/types";
+import type { Call, Currency, KairosAtEntry, PracticeOrder, Trade } from "@/lib/types";
 
 export const metadata = { title: "My practice · Kairos" };
 
@@ -129,6 +131,41 @@ function FollowKairos({ trades, money, kairos, m }: { trades: Trade[]; money: Ma
   );
 }
 
+const ORDER_END: Record<string, { label: string; tone: string }> = {
+  filled: { label: "Bought", tone: "bg-up/10 text-up" },
+  expired: { label: "Ended", tone: "bg-raised text-muted-foreground" },
+  cancelled: { label: "Cancelled", tone: "bg-raised text-muted-foreground" },
+};
+
+/** Orders that finished: bought, ended without a buy, or cancelled. */
+function FinishedOrders({ orders, m }: { orders: PracticeOrder[]; m: Money }) {
+  return (
+    <ul className="flex flex-col divide-y divide-border text-sm">
+      {orders.map((o) => {
+        const end = ORDER_END[o.status] ?? ORDER_END.cancelled;
+        return (
+          <li key={o.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <span className="flex items-center gap-2">
+              <span className={`rounded-md px-2 py-0.5 text-xs ${end.tone}`}>{end.label}</span>
+              {coin(o.symbol)} at <span className="num">{price(o.limit_price, m.currency, m.rate)}</span>
+              <span className="text-xs text-muted-foreground">placed {dateTime(o.placed_at)}</span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {o.status === "filled" && o.trade_id ? (
+                <Link href={`/trades/${o.trade_id}`} className="text-gold hover:underline">
+                  Bought {dateTime(o.filled_at)} at <span className="num">{price(o.fill_price, m.currency, m.rate)}</span>. See the trade
+                </Link>
+              ) : (
+                (o.note ?? (o.status === "cancelled" ? `You cancelled it ${dateTime(o.cancelled_at)}.` : ""))
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default async function PracticePage({ searchParams }: PageProps<"/practice">) {
   const sp = await searchParams;
   const [accounts, m] = await Promise.all([getAccounts(), getMoney()]);
@@ -166,11 +203,15 @@ export default async function PracticePage({ searchParams }: PageProps<"/practic
   }
 
   const coinFilter = typeof sp.coin === "string" && /^[A-Z0-9]{2,15}USDT$/.test(sp.coin) ? sp.coin : null;
-  const [trades, kairosTrades, snap] = await Promise.all([
+  const [trades, kairosTrades, snap, orders] = await Promise.all([
     getTrades(mine.id, 1000),
     main ? getTrades(main.id, 1000) : Promise.resolve([]),
     getPerformance(mine.id),
+    getOrders(mine.id),
   ]);
+  const waiting = orders.filter((o) => o.status === "waiting");
+  const ended = orders.filter((o) => o.status !== "waiting").slice(0, 8);
+  const reserved = waiting.reduce((sum, o) => sum + o.amount_usd, 0);
   const kairosAt = await getKairosAtEntry(trades.map((t) => t.id));
   const moneyMap = tradeMoney(trades, mine.start_balance_usd);
   const t = totals(trades, moneyMap, mine.start_balance_usd);
@@ -194,10 +235,22 @@ export default async function PracticePage({ searchParams }: PageProps<"/practic
         action={newTrade}
       />
 
+      {sp.order === "placed" && (
+        <p role="status" className="mb-4 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm">
+          Your order is placed. Kairos checks every minute of price at its hourly check, and buys at your price the first minute
+          the price gets there.
+        </p>
+      )}
       <TooEarly finished={t.finished} who="your" />
       <StatTiles t={t} startUsd={mine.start_balance_usd} currency={m.currency} rate={m.rate} />
       <p className="mt-2 text-xs text-muted-foreground">
-        <span className="num">{money(used, m.currency, m.rate)}</span> is in open trades right now.
+        <span className="num">{money(used, m.currency, m.rate)}</span> is in open trades right now
+        {reserved > 0 && (
+          <>
+            , and <span className="num">{money(reserved, m.currency, m.rate)}</span> is set aside for waiting orders
+          </>
+        )}
+        .
       </p>
 
       <Panel title="Open now" className="mt-4">
@@ -216,6 +269,36 @@ export default async function PracticePage({ searchParams }: PageProps<"/practic
           </p>
         )}
       </Panel>
+
+      {(waiting.length > 0 || ended.length > 0) && (
+        <Panel
+          title={
+            <span className="inline-flex items-center">
+              Buy at a price <Hint term="buyAtPrice" />
+            </span>
+          }
+          className="mt-4"
+        >
+          <div className="flex flex-col gap-4">
+            {waiting.length ? (
+              <WaitingOrders orders={waiting} currency={m.currency} rate={m.rate} renderedAt={new Date(nowMs()).toISOString()} />
+            ) : (
+              <p className="text-sm text-muted-foreground">No orders waiting right now.</p>
+            )}
+            {ended.length > 0 && (
+              <details className="group">
+                <summary className="cursor-pointer list-none text-xs text-muted-foreground hover:text-foreground">
+                  <span className="group-open:hidden">+ Finished orders</span>
+                  <span className="hidden group-open:inline">- Finished orders</span>
+                </summary>
+                <div className="mt-2">
+                  <FinishedOrders orders={ended} m={m} />
+                </div>
+              </details>
+            )}
+          </div>
+        </Panel>
+      )}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         {k && main && (

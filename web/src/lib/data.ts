@@ -8,9 +8,13 @@ import type {
   KairosAtEntry,
   BacktestRun,
   Currency,
+  HotList,
+  HotPick,
   ModelVersion,
+  NewsBrakeRow,
   NewsItem,
   PerformanceSnapshot,
+  PracticeOrder,
   Report,
   Run,
   Settings,
@@ -249,6 +253,69 @@ export const getMonthlySummaries = cache(async (accountId: string) => {
     .order("month", { ascending: false })
     .limit(6);
   return (data as { month: string; text: string | null }[] | null) ?? [];
+});
+
+/** Your "buy at a price" orders, newest first: waiting ones and recently finished ones. */
+export const getOrders = cache(async (accountId: string): Promise<PracticeOrder[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("practice_orders")
+    .select("*")
+    .eq("account_id", accountId)
+    .order("placed_at", { ascending: false })
+    .limit(30);
+  return (data as PracticeOrder[] | null) ?? [];
+});
+
+/** Orders still waiting for their price. They hold money aside, so the free money counts them. */
+export const getWaitingOrders = cache(async (accountId: string): Promise<PracticeOrder[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("practice_orders")
+    .select("*")
+    .eq("account_id", accountId)
+    .eq("status", "waiting")
+    .order("placed_at", { ascending: false });
+  return (data as PracticeOrder[] | null) ?? [];
+});
+
+/** Free practice money: the account value minus open trades and waiting orders. */
+export async function getMoneyLeft(acc: Account) {
+  const [open, waiting] = await Promise.all([getOpenTrades(acc.id), getWaitingOrders(acc.id)]);
+  const value = acc.start_balance_usd * acc.equity_multiplier;
+  const used = open.reduce((s, t) => s + t.size_pct, 0);
+  const reserved = waiting.reduce((s, o) => s + o.amount_usd, 0);
+  return { value, open, waiting, used, reserved, free: Math.max(0, (1 - used) * value - reserved) };
+}
+
+/** The newest hot coins list (made every hour by the worker). */
+export const getHotList = cache(async (): Promise<HotList | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("hot_lists")
+    .select("id, created_at, coins, scanned, headlines")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as HotList | null) ?? null;
+});
+
+/** Every coin that was on the hot list, with its price 24 hours later once known. */
+export const getHotPicks = cache(async (): Promise<HotPick[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("hot_picks").select("*").order("listed_at", { ascending: false }).limit(1000);
+  return (data as HotPick[] | null) ?? [];
+});
+
+/** Each time big bad news stopped a buy, and how it turned out. */
+export const getNewsBrakes = cache(async (): Promise<NewsBrakeRow[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("news_brakes")
+    .select("id, report_id, symbol, created_at, headline, resolved_at, outcome")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  return (data as NewsBrakeRow[] | null) ?? [];
 });
 
 /** Main paper account value, for the top bar chip and position sizes. */

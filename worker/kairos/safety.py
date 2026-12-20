@@ -42,3 +42,32 @@ def available_size(open_trades: list[dict]) -> float:
     """Share of the balance not already in open trades (spot: no leverage)."""
     used = sum(float(t.get("size_pct") or 0) for t in open_trades)
     return max(0.0, config.MAX_POSITION_PCT - used)
+
+
+def news_brake(call: str, symbol: str, news: list[dict], ratings: dict,
+               now: pd.Timestamp | None = None) -> dict | None:
+    """Big bad news about this coin in the last day: don't buy.
+
+    Only turns a PUMP into SKIP, never the other way. `ratings` are the AI's
+    headline tags ({id: {sentiment, importance, type}}). Returns the headline
+    that pulled the brake, or None.
+    """
+    from kairos.news import mentions   # here, so safety.py stays light for the backtest
+
+    if call != "PUMP":
+        return None
+    now = now or pd.Timestamp.now(tz="UTC")
+    for n in news:
+        r = ratings.get(n.get("id"), {})
+        sentiment, importance = r.get("sentiment"), r.get("importance") or 0
+        if sentiment is None or not n.get("published_at"):
+            continue
+        fresh = now - pd.Timestamp(n["published_at"]) <= pd.Timedelta(hours=config.NEWS_BRAKE_HOURS)
+        if (fresh and importance >= config.NEWS_BRAKE_MIN_IMPORTANCE
+                and sentiment <= config.NEWS_BRAKE_MAX_SENTIMENT
+                and r.get("type") in config.NEWS_BRAKE_TYPES
+                and mentions(n.get("title", ""), symbol)):
+            return {"title": n["title"], "url": n.get("url"), "source": n.get("source"),
+                    "published_at": n["published_at"], "sentiment": sentiment,
+                    "importance": importance, "type": r.get("type")}
+    return None
