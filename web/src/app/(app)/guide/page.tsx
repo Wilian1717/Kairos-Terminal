@@ -114,10 +114,11 @@ export default function GuidePage() {
               account. It is separate from Kairos&apos;s.
             </>,
             "On any coin's report, press \"Trade it myself\". The page shows the chart, Kairos's full check and your form side by side. Kairos's stop loss and targets are filled in for you, whatever it said. Change them if you like; \"Use Kairos's plan\" puts them back. Your lines move on the chart as you type.",
-            "If Kairos's check is out of date (a new 4-hour bar has closed since), the page asks for a fresh check by itself. It takes about 1 to 2 minutes. \"Check again\" asks for one any time. A check never buys anything.",
+            "If Kairos's check is out of date (a new 4-hour bar has closed since), the page asks for a fresh check by itself. It takes about 1 to 2 minutes. \"Analyze now\" asks for one any time. A check never buys or sells anything.",
             "If the price moved a lot since the check, a warning says so. The plan then uses Kairos's own rules at the new price, but the call (PUMP, SKIP, DUMP) is still from the last check.",
             "Pick how much pretend money to put in. The page shows how much you would lose if the stop loss is hit. Most traders keep that to 1% or 2% of their money.",
             "Buy now buys at the price of the moment you press the button. Buy at a price waits until the price falls to your price (for 1, 3 or 7 days), then buys there. If the price never gets there, nothing is bought. Every hour Kairos checks your orders, stop losses and targets, with the same rules and fees as its own trades.",
+            "Every open trade has its own trade screen: on My practice, press \"Trade screen\" on the trade (or anywhere on its card). It shows the live price and chart, your trade with Sell now, and Kairos's newest check on that coin with \"Analyze now\", plus what the answer means for your trade.",
             "Your trades have no time limit. Press \"Sell now\" whenever you want out.",
             "The My practice page shows you vs Kairos, and whether following Kairos helped you. After 30 finished trades each, you can start to see who does better.",
           ]}

@@ -1,4 +1,5 @@
 import { OctagonAlert, Pause, TrendingDown, TrendingUp } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Hint } from "@/components/hint";
 import { coin, pct, price, timeAgo } from "@/lib/format";
@@ -39,8 +40,21 @@ export function NewsBrakeNote({ brake }: { brake: NewsBrake }) {
   );
 }
 
-/** The answer in plain words, with the chances as a bar. */
-export function SimpleAnswer({ r, hours, currency, rate }: { r: Report; hours: number; currency: Currency; rate: number }) {
+/** The answer in plain words, with the chances as a bar.
+ *  `todo` replaces the "What to do" line, for example when the coin is already bought. */
+export function SimpleAnswer({
+  r,
+  hours,
+  currency,
+  rate,
+  todo,
+}: {
+  r: Report;
+  hours: number;
+  currency: Currency;
+  rate: number;
+  todo?: { label: string; text: ReactNode };
+}) {
   const name = coin(r.symbol);
   if (r.low_liquidity) {
     return (
@@ -49,6 +63,12 @@ export function SimpleAnswer({ r, hours, currency, rate }: { r: Report; hours: n
         <p className="text-muted-foreground">
           {name} trades less than $50M a day. Small coins jump around too easily for Kairos to judge, so it stays out.
         </p>
+        {todo && (
+          <p className="mt-2">
+            <span className="text-muted-foreground">{todo.label} </span>
+            {todo.text}
+          </p>
+        )}
       </div>
     );
   }
@@ -103,8 +123,8 @@ export function SimpleAnswer({ r, hours, currency, rate }: { r: Report; hours: n
             </p>
           )}
           <p className="text-sm">
-            <span className="text-muted-foreground">What to do: </span>
-            {look.todo}
+            <span className="text-muted-foreground">{todo?.label ?? "What to do:"} </span>
+            {todo?.text ?? look.todo}
           </p>
         </div>
       </div>

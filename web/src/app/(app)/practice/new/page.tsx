@@ -2,17 +2,15 @@ import { Flame } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { CallBadge } from "@/components/call-badge";
 import CancelOrderButton from "@/components/cancel-order-button";
 import { CoinIcon } from "@/components/coin-icon";
-import { FavoriteStar } from "@/components/favorite-star";
 import { Hint } from "@/components/hint";
+import { KairosCheckHeader, KairosNotes, KairosWhy } from "@/components/kairos-check";
 import MyAccountForm from "@/components/my-account-form";
-import { PageTitle, Panel } from "@/components/panel";
-import { NewsList, ReportWords } from "@/components/report-words";
+import { PageTitle } from "@/components/panel";
 import { SimpleAnswer } from "@/components/simple-answer";
 import TradeWorkspace, { type FormSetup } from "@/components/trade-workspace";
-import { LEARNED_FROM, checkState, kairosPlanFor } from "@/lib/checks";
+import { checkState, kairosPlanFor } from "@/lib/checks";
 import {
   SYMBOL_RE,
   getAccounts,
@@ -25,7 +23,7 @@ import {
   getSettings,
   myAccount,
 } from "@/lib/data";
-import { clock, coin, dateTime, money, price, timeAgo } from "@/lib/format";
+import { coin, dateTime, money, price } from "@/lib/format";
 import { getLivePrice } from "@/lib/market";
 import { nowMs } from "@/lib/time";
 import type { Report } from "@/lib/types";
@@ -125,11 +123,11 @@ export default async function NewTradePage({ searchParams }: PageProps<"/practic
     if (already) {
       blocker = (
         <p className="text-sm text-muted-foreground">
-          You already have an open practice trade on {coin(symbol)}.{" "}
+          You already have an open practice trade on {coin(symbol)}. One trade per coin at a time.{" "}
           <Link href={`/trades/${already.id}`} className="text-gold hover:underline">
-            See it
+            Open its trade screen
           </Link>
-          . One trade per coin at a time.
+          , with the live price, Sell now and Kairos&apos;s check.
         </p>
       );
     } else if (order) {
@@ -161,66 +159,9 @@ export default async function NewTradePage({ searchParams }: PageProps<"/practic
   }
 
   const hours = rep?.horizon_hours ?? 16;
-  const header = (
-    <header className="flex items-start justify-between gap-3">
-      <div className="flex flex-col gap-0.5">
-        <h2 className="flex items-center gap-1 text-sm font-medium">
-          Kairos&apos;s check on {coin(symbol)}
-          <FavoriteStar symbol={symbol} starred={starred} size="sm" />
-        </h2>
-        <p className="text-xs text-muted-foreground" title={rep ? dateTime(rep.created_at) : undefined}>
-          {rep ? (
-            <>
-              Checked {timeAgo(rep.created_at, renderedAt)} ({dateTime(rep.created_at)}), when the price was{" "}
-              <span className="num">{price(rep.plan?.entry ?? rep.entry, m.currency, m.rate)}</span>
-              {!rep.scheduled && " · you asked for this one"}
-            </>
-          ) : (
-            "Not checked yet."
-          )}
-        </p>
-        <p className="flex items-center text-xs text-muted-foreground">
-          {check.nextCheck != null ? (
-            <>Next regular check about {clock(check.nextCheck)}.</>
-          ) : (
-            <>Not a favorite, so it is only checked when you open it here or press Check again. Star it for a check every 4 hours.</>
-          )}
-          <Hint term="nextCheck" />
-        </p>
-      </div>
-      {rep && <CallBadge call={rep.call} size="lg" />}
-    </header>
-  );
-
-  const notes = (
-    <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-      {!LEARNED_FROM.includes(symbol) && (
-        <p>Kairos learned from BTC, ETH, SOL, BNB and XRP. On other coins its calls are less tested.</p>
-      )}
-      {model?.edge_status !== "proven" && (
-        <p className="flex items-center">
-          Not proven yet: in tests, following Kairos&apos;s calls made less than just holding the coins. Treat it as practice.
-          <Hint term="notProven" />
-        </p>
-      )}
-    </div>
-  );
-
-  const why = (
-    <Panel title="Why Kairos thinks so">
-      {rep ? (
-        <div className="flex flex-col gap-5">
-          <ReportWords r={rep} />
-          <NewsList news={news} />
-          <Link href={`/coin/${symbol}`} className="self-start text-xs text-gold hover:underline">
-            Past calls on {coin(symbol)}
-          </Link>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Shows up after Kairos&apos;s first check of {coin(symbol)}.</p>
-      )}
-    </Panel>
-  );
+  const header = <KairosCheckHeader symbol={symbol} rep={rep} starred={starred} check={check} m={m} renderedAt={renderedAt} />;
+  const notes = <KairosNotes symbol={symbol} proven={model?.edge_status === "proven"} />;
+  const why = <KairosWhy symbol={symbol} rep={rep} news={news} />;
 
   return (
     <>

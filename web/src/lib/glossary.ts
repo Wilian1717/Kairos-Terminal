@@ -135,7 +135,7 @@ export const GLOSSARY = {
   },
   nextCheck: {
     word: "Next check",
-    text: "Kairos reads 4-hour bars, so its answer can only change when one closes: 07:00, 11:00, 15:00, 19:00, 23:00 and 03:00 WIB. Favorites are checked a few minutes after each. Other coins are checked when you open them on the Trade it myself page or press Check again.",
+    text: "Kairos reads 4-hour bars, so its answer can only change when one closes: 07:00, 11:00, 15:00, 19:00, 23:00 and 03:00 WIB. Favorites are checked a few minutes after each. Other coins are checked when you open them on the Trade it myself page or on a trade screen, or when you press Analyze now.",
   },
   replan: {
     word: "Plan for another price",
