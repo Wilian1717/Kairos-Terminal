@@ -98,13 +98,33 @@ function Card({
         </span>
       </div>
 
+      {/* The price right now, big, like an exchange app: green after it ticked up, red after it ticked down */}
+      <div className="flex items-end justify-between gap-3 rounded-lg bg-raised/50 px-3 py-2">
+        <div className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <i className="size-1.5 animate-pulse rounded-full bg-up" aria-hidden /> Live price
+          </span>
+          <span
+            className={`num text-2xl leading-tight font-semibold tracking-tight transition-colors duration-300 ${
+              tick?.dir === 1 ? "text-up" : tick?.dir === -1 ? "text-down" : "text-foreground"
+            }`}
+          >
+            {now == null ? <span className="inline-block h-7 w-32 animate-pulse rounded bg-raised align-middle" /> : price(now, currency, rate)}
+          </span>
+        </div>
+        {tick && (
+          <span className={`num shrink-0 text-sm ${tick.change > 0 ? "text-up" : tick.change < 0 ? "text-down" : "text-muted-foreground"}`}>
+            {tick.change > 0 ? "+" : ""}
+            {tick.change.toFixed(2)}% <span className="font-sans text-xs text-muted-foreground">in 24 hours</span>
+          </span>
+        )}
+      </div>
+
       <dl className="num grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         <dt className="font-sans text-muted-foreground">Money in</dt>
         <dd className="text-right">{money(invested, currency, rate)}</dd>
         <dt className="font-sans text-muted-foreground">Bought at</dt>
         <dd className="text-right">{price(trade.entry, currency, rate)}</dd>
-        <dt className="font-sans text-muted-foreground">Price now</dt>
-        <dd className="text-right">{now == null ? "…" : price(now, currency, rate)}</dd>
         <dt className="font-sans text-down">Stop loss{trade.tp_hits[0] ? " (moved to buy price)" : ""}</dt>
         <dd className="text-right">
           {price(stopNow, currency, rate)} {now != null && <span className="text-xs text-muted-foreground">{away(stopNow, now)}</span>}
