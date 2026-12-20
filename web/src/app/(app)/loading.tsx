@@ -7,8 +7,8 @@ export default function Loading() {
           <div key={i} className="h-14 min-w-36 animate-pulse rounded-lg bg-raised lg:min-w-0" />
         ))}
       </div>
-      <div className="h-[400px] animate-pulse rounded-xl bg-raised md:h-[520px]" />
-      <div className="h-[520px] animate-pulse rounded-xl bg-raised lg:col-start-2 xl:col-start-auto" />
+      <div className="h-100 animate-pulse rounded-xl bg-raised md:h-130" />
+      <div className="h-130 animate-pulse rounded-xl bg-raised lg:col-start-2 xl:col-start-auto" />
     </div>
   );
 }

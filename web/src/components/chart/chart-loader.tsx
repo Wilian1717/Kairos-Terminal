@@ -12,7 +12,7 @@ const PriceChart = dynamic(() => import("./price-chart"), {
   loading: () => (
     <div className="flex flex-col gap-2">
       <div className="h-6 w-40 animate-pulse rounded-md bg-raised" />
-      <div className="h-[340px] w-full animate-pulse rounded-lg bg-raised md:h-[460px]" />
+      <div className="h-85 w-full animate-pulse rounded-lg bg-raised md:h-115" />
     </div>
   ),
 });

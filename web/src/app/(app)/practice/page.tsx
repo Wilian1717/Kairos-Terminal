@@ -104,7 +104,7 @@ function FollowKairos({ trades, money, kairos, m }: { trades: Trade[]; money: Ma
   if (!rows.length) return <p className="text-sm text-muted-foreground">Shows up after your first finished trade.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="num w-full min-w-[480px] text-sm">
+      <table className="num w-full min-w-120 text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
             <th className="pb-2 font-normal">When you bought</th>

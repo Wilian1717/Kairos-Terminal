@@ -45,7 +45,7 @@ export default async function KairosTestsPage() {
         {backtests.length > 1 && (
           <div className="mt-6 overflow-x-auto">
             <h3 className="mb-2 text-xs text-muted-foreground">Earlier tests</h3>
-            <table className="num w-full min-w-[520px] text-sm">
+            <table className="num w-full min-w-130 text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-normal">When</th>
@@ -76,7 +76,7 @@ export default async function KairosTestsPage() {
           <p className="text-sm text-muted-foreground">No version yet. Kairos learns its first one on Monday.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="num w-full min-w-[520px] text-sm">
+            <table className="num w-full min-w-130 text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-normal">Version</th>

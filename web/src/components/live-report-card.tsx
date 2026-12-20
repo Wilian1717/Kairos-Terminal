@@ -79,7 +79,7 @@ export function LiveReportCard({ grades, calibration }: { grades: CheckGrade[]; 
 
       <div className="overflow-x-auto">
         <h3 className="mb-2 text-xs text-muted-foreground">What the price did in the 16 hours after each answer</h3>
-        <table className="num w-full min-w-[340px] text-sm">
+        <table className="num w-full min-w-85 text-sm">
           <thead>
             <tr className="text-left align-bottom text-xs text-muted-foreground">
               <th className="pb-2 font-normal">Kairos said</th>
@@ -115,7 +115,7 @@ export function LiveReportCard({ grades, calibration }: { grades: CheckGrade[]; 
 
       <div className="overflow-x-auto">
         <h3 className="mb-2 text-xs text-muted-foreground">Are the chances honest in real life?</h3>
-        <table className="num w-full min-w-[340px] text-sm">
+        <table className="num w-full min-w-85 text-sm">
           <thead>
             <tr className="text-left align-bottom text-xs text-muted-foreground">
               <th className="pb-2 font-normal">Chance of up</th>

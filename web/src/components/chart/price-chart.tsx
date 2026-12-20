@@ -307,7 +307,7 @@ export default function PriceChart({
           <Hint term="average" />
         </div>
       </div>
-      <div ref={box} className="h-[340px] w-full overflow-hidden rounded-lg md:h-[460px]" />
+      <div ref={box} className="h-85 w-full overflow-hidden rounded-lg md:h-115" />
       {error && <p className="text-xs text-down">{error}</p>}
       <details className="group text-sm text-muted-foreground">
         <summary className="cursor-pointer list-none text-xs hover:text-foreground">

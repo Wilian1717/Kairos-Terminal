@@ -137,7 +137,7 @@ export default async function CoinPage({ params }: PageProps<"/coin/[symbol]">) 
           <p className="text-sm text-muted-foreground">No calls yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="num w-full min-w-[560px] text-sm">
+            <table className="num w-full min-w-140 text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="pb-2 font-normal">Time</th>

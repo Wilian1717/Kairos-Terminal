@@ -23,7 +23,7 @@ function PriceBar({ trade, now }: { trade: Trade; now: number | null }) {
   const at = (p: number) => `${Math.min(100, Math.max(0, ((p - lo) / (hi - lo || 1)) * 100))}%`;
   return (
     <div className="flex flex-col gap-1">
-      <div className="relative h-2 rounded-full bg-gradient-to-r from-down/40 via-raised to-up/40" aria-hidden>
+      <div className="relative h-2 rounded-full bg-linear-to-r from-down/40 via-raised to-up/40" aria-hidden>
         <span className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 bg-entry" style={{ left: at(trade.entry) }} title="Buy price" />
         {trade.tps.map((tp, i) => (
           <span

@@ -65,7 +65,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-4 py-5 pb-24 md:px-6 md:pb-10">
+      <main className="mx-auto max-w-400 px-4 py-5 pb-24 md:px-6 md:pb-10">
         {children}
         <footer className="mt-10 border-t border-border pt-4 text-xs text-muted-foreground">
           Kairos is an analysis tool, not financial advice.

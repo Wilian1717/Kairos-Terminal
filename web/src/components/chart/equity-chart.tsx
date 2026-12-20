@@ -43,5 +43,5 @@ export default function EquityChart({ points, compare }: { points: EquityPoint[]
   if (points.length < 2) {
     return <p className="py-10 text-center text-sm text-muted-foreground">The curve appears after the first closed trade.</p>;
   }
-  return <div ref={box} className="h-[260px] w-full overflow-hidden rounded-lg" />;
+  return <div ref={box} className="h-65 w-full overflow-hidden rounded-lg" />;
 }

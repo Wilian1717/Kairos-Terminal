@@ -248,7 +248,7 @@ export function CoinSummary({
   if (!rows.length) return null;
   return (
     <div className="overflow-x-auto">
-      <table className="num w-full min-w-[560px] text-sm">
+      <table className="num w-full min-w-140 text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
             <th className="pb-2 font-normal">Coin</th>

@@ -6,7 +6,7 @@ import type { EquityPoint } from "./equity-chart";
 
 const EquityChart = dynamic(() => import("./equity-chart"), {
   ssr: false,
-  loading: () => <div className="h-[260px] w-full animate-pulse rounded-lg bg-raised" />,
+  loading: () => <div className="h-65 w-full animate-pulse rounded-lg bg-raised" />,
 });
 
 export default function EquityLoader(props: { points: EquityPoint[]; compare?: EquityPoint[] }) {
