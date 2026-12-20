@@ -31,6 +31,7 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | Extra: hot coins (news + volume, hourly, top 5, 24-hour scoreboard) | done |
 | Extra: Supabase timer for the workflows (GitHub's own schedule is unreliable) | done, needs the token in Supabase Vault, see below |
 | Extra: live report card (every regular check marked 16 hours later by the hourly job, next to the tests) | done |
+| Extra: fair test of more information (buyers vs sellers, whole-market mood, Fear & Greed) | done: none helped, so none is used |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.
@@ -50,6 +51,26 @@ Out-of-sample walk-forward backtest, Aug 2022 to Dec 2026, BTC ETH SOL BNB XRP,
 
 The rolling test asks whether checking every hour (instead of every 4 hours)
 would help. It made more trades but did worse, so Kairos stays on 4-hour checks.
+
+### More information, tested fairly (Dec 2026)
+
+`python -m kairos.feature_trial` runs the same exam with the normal
+information and with one new idea added, under a rule fixed before the first
+run. An idea must lower the log loss overall, in both halves and in 60% of the
+52 test months, without worse ranking (AUC) or clearly worse trades. A random-
+numbers control runs too and must fail.
+
+| Information added | Log loss (lower is better) | Better months | AUC up | Passed? |
+|---|---|---|---|---|
+| none (in use) | 0.9516 | | 0.620 | |
+| buyers vs sellers (taker buy share, 4h and 24h) | 0.9519 | 44% | 0.619 | no |
+| whole-market mood (20 big coins: share above EMA50, median 24h move) | 0.9530 | 44% | 0.619 | no |
+| Fear & Greed (alternative.me, used 1 hour after it comes out) | 0.9536 | 56% | 0.610 | no |
+| random numbers (control) | 0.9520 | 44% | 0.620 | no |
+
+None of the ideas helped; two did worse than random numbers. Kairos's own
+Bitcoin-mood features already carry most of this information. So none of them
+is used, and the code stays ready to test the next idea the same way.
 
 Verdict: **no proven edge yet**. The site shows this banner until a backtest
 has 30+ trades, an average result above 0 and beats buy and hold after fees.

@@ -15,8 +15,9 @@ import numpy as np
 import pandas as pd
 
 from kairos import config
+from kairos.data.context import load_fng
 from kairos.data.history import INTERVAL_HOURS, load_1h, resample
-from kairos.features import compute_features, feature_names
+from kairos.features import CONTEXT_FEATURES, compute_features, feature_names, market_mood
 from kairos.labels import triple_barrier
 from kairos.model import split_train_window, train
 from kairos.performance import (btc_mood, bucket_label, equity_curve, hit_rates_by_bucket,
@@ -32,19 +33,27 @@ def log(msg: str) -> None:
 # ---------------------------------------------------------------- data
 
 def build_dataset(symbols: list[str], interval: str, start: str = config.HISTORY_START,
-                  offsets: tuple[int, ...] = (0,)):
+                  offsets: tuple[int, ...] = (0,), context: bool | None = None):
     """Features + labels for every coin, indexed by (time, symbol).
 
     offsets: which candle start hours to build. (0,) = normal 4h candles
     (00:00, 04:00, ...). (0, 1, 2, 3) = rolling 4h candles that end at every hour.
     candles_iv is returned as {offset: {symbol: candles}}.
+    context: also build the whole-market mood and Fear & Greed (extra downloads).
+    None = only if the model's features use them.
     """
+    if context is None:
+        context = bool(set(feature_names(interval)) & set(CONTEXT_FEATURES))
     need = list(dict.fromkeys(symbols + ["BTCUSDT"]))  # BTC is always needed for context
+    basket = [s for s in config.MARKET_BASKET if s not in need] if context else []
     candles_1h = {}
-    for s in need:
+    for s in need + basket:
         log(f"loading {s} history")
         candles_1h[s] = load_1h(s, start)
     candles_iv = {k: {s: resample(df, interval, k) for s, df in candles_1h.items()} for k in offsets}
+    market = {k: market_mood({s: candles_iv[k][s] for s in config.MARKET_BASKET if s in candles_iv[k]}, interval)
+              for k in offsets} if context else {}
+    fng = load_fng() if context else None
     horizon_bars = config.HORIZON_HOURS_BY_INTERVAL[interval] // INTERVAL_HOURS[interval]
 
     frames = []
@@ -52,7 +61,7 @@ def build_dataset(symbols: list[str], interval: str, start: str = config.HISTORY
         civ = candles_iv[k]
         for s in symbols:
             log(f"features {s} offset {k}h ({len(civ[s])} candles)")
-            f = compute_features(civ[s], interval, s, civ["BTCUSDT"])
+            f = compute_features(civ[s], interval, s, civ["BTCUSDT"], market.get(k), fng)
             f["label"] = triple_barrier(f["high"].to_numpy(), f["low"].to_numpy(), f["close"].to_numpy(),
                                         f["atr"].to_numpy(), horizon_bars, config.BARRIER_ATR_MULT)
             f["symbol"] = s

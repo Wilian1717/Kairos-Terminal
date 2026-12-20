@@ -16,7 +16,12 @@ import pandas as pd
 
 from kairos import config, http
 
-CANDLE_COLUMNS = ["open_time", "open", "high", "low", "close", "volume", "close_time", "quote_volume"]
+# Binance sends 12 fields per candle; we keep the first 10. Field 9 is the
+# "taker buy volume": the part of the volume where buyers were in a hurry
+# (they bought at the sellers' price). Compared with the full volume it shows
+# who pushed harder in that hour, buyers or sellers.
+CANDLE_COLUMNS = ["open_time", "open", "high", "low", "close", "volume", "close_time", "quote_volume",
+                  "trades", "taker_buy_volume"]
 
 
 class MarketData(ABC):
@@ -61,9 +66,13 @@ def _to_utc(ts: pd.Series) -> pd.Series:
 
 
 def _frame(rows: list) -> pd.DataFrame:
-    df = pd.DataFrame([r[:8] for r in rows], columns=CANDLE_COLUMNS)
+    width = len(CANDLE_COLUMNS)
+    # A shorter row (an old file or a test) gets empty values for the missing fields
+    df = pd.DataFrame([list(r[:width]) + [None] * (width - len(r[:width])) for r in rows], columns=CANDLE_COLUMNS)
     for col in ["open", "high", "low", "close", "volume", "quote_volume"]:
         df[col] = df[col].astype(float)
+    for col in ["trades", "taker_buy_volume"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
     df["open_time"] = _to_utc(df["open_time"])
     df["close_time"] = _to_utc(df["close_time"])
     return df.set_index("open_time").sort_index()

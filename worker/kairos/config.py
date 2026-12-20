@@ -139,6 +139,21 @@ CALIBRATION = "sigmoid"     # "isotonic" or "sigmoid" (spec 6.4). sigmoid gave m
 # look up to 72h ahead, so without this gap the test would "see" the future.
 PURGE_HOURS = 72
 HISTORY_START = "2021-01"   # first month to download
+
+# --- Extra information tested in the exam (kairos/feature_trial.py) ---
+# Whole-market mood: how many big coins are in an uptrend right now. Coins
+# with a long history on Binance, so the exam can use them from 2021 on.
+# One coin missing for a while is fine: the mood uses the coins it has.
+MARKET_BASKET = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT",
+                 "TRXUSDT", "LTCUSDT", "LINKUSDT", "DOTUSDT", "AVAXUSDT", "BCHUSDT", "ATOMUSDT",
+                 "ETCUSDT", "XLMUSDT", "FILUSDT", "UNIUSDT", "NEARUSDT", "AAVEUSDT"]
+MARKET_MIN_COINS = 10       # fewer coins than this at a moment: no mood value (too few to mean much)
+# Fear & Greed index (free, no key, one number per day, 0 = extreme fear, 100 = extreme greed)
+FNG_URL = "https://api.alternative.me/fng/"
+# Each day's number comes out at about 00:00 UTC. Kairos uses a number only
+# from 1 hour after that, so the exam never "knows" one before it was public.
+FNG_LAG_HOURS = 1
+FNG_MAX_AGE_DAYS = 3        # a number older than this (the site was down) counts as missing
 BOOTSTRAP_SAMPLES = 2000    # for the expectancy range
 
 # LightGBM settings. Market data is noisy, so the trees are kept small and

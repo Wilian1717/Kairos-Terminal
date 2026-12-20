@@ -12,7 +12,7 @@ import pandas as pd
 from kairos import config
 from kairos.data.market import MarketData, get_provider
 
-OHLCV = ["open", "high", "low", "close", "volume", "quote_volume"]
+OHLCV = ["open", "high", "low", "close", "volume", "quote_volume", "taker_buy_volume"]
 INTERVAL_HOURS = {"1h": 1, "4h": 4}
 
 
@@ -39,8 +39,11 @@ def load_1h(symbol: str, start: str = config.HISTORY_START,
             break  # current month: no zip yet, filled from the API below
         path = folder / f"{month}.pkl"
         if path.exists():
-            frames.append(pd.read_pickle(path))
-            continue
+            cached = pd.read_pickle(path)
+            if set(OHLCV) <= set(cached.columns):
+                frames.append(cached)
+                continue
+            # Saved before a column was added (like taker_buy_volume): download it again
         df = provider.history_month(symbol, "1h", month.year, month.month)
         if df is None or df.empty:
             continue  # coin not listed yet, or zip not published yet
@@ -54,7 +57,7 @@ def load_1h(symbol: str, start: str = config.HISTORY_START,
         since = history.index[-1] + pd.Timedelta(hours=1) if len(history) else pd.Timestamp(start, tz="UTC")
         recent = provider.klines_since(symbol, "1h", since)
         if len(recent):
-            history = pd.concat([history, recent[OHLCV]])
+            history = pd.concat([history, recent.reindex(columns=OHLCV)])
     history = history[~history.index.duplicated(keep="last")].sort_index()
     return history.astype(float)
 
@@ -74,5 +77,8 @@ def resample(df_1h: pd.DataFrame, interval: str, offset_hours: int = 0) -> pd.Da
     grouped = df_1h.resample(rule, label="left", closed="left", offset=pd.Timedelta(hours=offset_hours))
     out = grouped.agg({"open": "first", "high": "max", "low": "min", "close": "last",
                        "volume": "sum", "quote_volume": "sum"})
+    if "taker_buy_volume" in df_1h.columns:
+        # min_count: a bucket with a missing hour stays empty instead of a too-small sum
+        out["taker_buy_volume"] = grouped["taker_buy_volume"].sum(min_count=hours)
     counts = grouped["close"].count()
-    return out[counts == hours].dropna()
+    return out[counts == hours].dropna(subset=["open", "high", "low", "close"])

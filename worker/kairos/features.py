@@ -15,6 +15,15 @@ from kairos.levels import atr, sr_distance_features
 
 RETURN_HOURS = [1, 4, 12, 24, 72]
 
+# Extra information being tried in the exam (kairos/feature_trial.py). A group
+# is only added to feature_names() after it passes the exam's fixed rule.
+TAKER_FEATURES = ["buy_share_4h", "buy_share_24h"]      # buyers vs sellers
+MARKET_FEATURES = ["mkt_above_ema50", "mkt_ret_24h"]   # whole-market mood
+FNG_FEATURES = ["fng", "fng_chg_7d"]                   # Fear & Greed
+TRIAL_GROUPS = {"buyers vs sellers": TAKER_FEATURES, "whole-market mood": MARKET_FEATURES,
+                "fear and greed": FNG_FEATURES}
+CONTEXT_FEATURES = MARKET_FEATURES + FNG_FEATURES       # these need extra downloads
+
 
 def feature_names(interval: str) -> list[str]:
     bar = INTERVAL_HOURS[interval]
@@ -56,9 +65,53 @@ def btc_context(btc: pd.DataFrame, interval: str) -> pd.DataFrame:
     }, index=btc.index)
 
 
+def market_mood(candles: dict[str, pd.DataFrame], interval: str) -> pd.DataFrame:
+    """Whole-market mood at each candle, from the basket coins (config.MARKET_BASKET).
+
+    mkt_above_ema50: share of the coins above their 50-candle average (in an uptrend).
+    mkt_ret_24h: the middle coin's 24-hour move (the median, so one wild coin can't swing it).
+    """
+    above, ret = {}, {}
+    for s, df in candles.items():
+        if df is None or df.empty:
+            continue
+        close = df["close"]
+        e50 = ema(close, 50)
+        above[s] = (close > e50).astype(float).where(e50.notna())
+        ret[s] = close.pct_change(_bars(24, interval))
+    if not above:
+        return pd.DataFrame(columns=MARKET_FEATURES, dtype=float)
+    a, r = pd.DataFrame(above).sort_index(), pd.DataFrame(ret).sort_index()
+    return pd.DataFrame({
+        "mkt_above_ema50": a.mean(axis=1).where(a.notna().sum(axis=1) >= config.MARKET_MIN_COINS),
+        "mkt_ret_24h": r.median(axis=1).where(r.notna().sum(axis=1) >= config.MARKET_MIN_COINS),
+    })
+
+
+def fng_features(fng: pd.Series | None, index: pd.DatetimeIndex, interval: str) -> pd.DataFrame:
+    """The Fear & Greed number that was public when each candle closed (0-1), and its 7-day change."""
+    out = pd.DataFrame(np.nan, index=index, columns=FNG_FEATURES)
+    if fng is None or fng.empty or len(index) == 0:
+        return out
+    fng = fng[~fng.index.duplicated(keep="last")].sort_index()
+    known = index + pd.Timedelta(hours=INTERVAL_HOURS[interval] - config.FNG_LAG_HOURS)
+    now = fng.asof(known).to_numpy(dtype=float)
+    week = fng.asof(known - pd.Timedelta(days=7)).to_numpy(dtype=float)
+    stamp = pd.Series(fng.index, index=fng.index).asof(known)
+    fresh = (known - pd.DatetimeIndex(stamp.to_numpy())) <= pd.Timedelta(days=config.FNG_MAX_AGE_DAYS)
+    out["fng"] = np.where(fresh, now / 100, np.nan)
+    out["fng_chg_7d"] = np.where(fresh, (now - week) / 100, np.nan)
+    return out
+
+
 def compute_features(df: pd.DataFrame, interval: str, symbol: str,
-                     btc: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Feature table for one coin. Also keeps a few helper columns (close, atr)."""
+                     btc: pd.DataFrame | None = None, market: pd.DataFrame | None = None,
+                     fng: pd.Series | None = None) -> pd.DataFrame:
+    """Feature table for one coin. Also keeps a few helper columns (close, atr).
+
+    market: market_mood() of the basket; fng: daily Fear & Greed values. Without
+    them those columns are empty (LightGBM treats empty as "unknown").
+    """
     close, volume = df["close"], df["volume"]
     a = atr(df)
     out = pd.DataFrame(index=df.index)
@@ -87,8 +140,23 @@ def compute_features(df: pd.DataFrame, interval: str, symbol: str,
         s = log_vol.rolling(w, min_periods=w).std(ddof=0).replace(0, np.nan)
         out[f"vol_z_{hours}h"] = (log_vol - m) / s
 
+    # Buyers vs sellers: the share of the volume bought at the sellers' price.
+    # 0.5 = balanced, above = buyers pushed harder.
+    if "taker_buy_volume" in df.columns:
+        for hours in (4, 24):
+            w = _bars(hours, interval)
+            bought = df["taker_buy_volume"].rolling(w, min_periods=w).sum()
+            out[f"buy_share_{hours}h"] = bought / volume.rolling(w, min_periods=w).sum().replace(0, np.nan)
+    else:
+        out[TAKER_FEATURES] = np.nan
+
     ctx = btc_context(btc if btc is not None else df, interval)
     out = out.join(ctx, how="left")
+    if market is not None and len(market):
+        out = out.join(market[MARKET_FEATURES], how="left")
+    else:
+        out[MARKET_FEATURES] = np.nan
+    out[FNG_FEATURES] = fng_features(fng, df.index, interval).to_numpy()
 
     sup, res = sr_distance_features(df, a)
     out["dist_support"] = sup

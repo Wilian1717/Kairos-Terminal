@@ -33,8 +33,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: worker/cache
-          key: history-${{ steps.month.outputs.month }}
-          restore-keys: history-
+          # v2: candles now keep the taker buy volume, so older caches can't be reused
+          key: history-v2-${{ steps.month.outputs.month }}
+          restore-keys: history-v2-
       - name: Backtest
         working-directory: worker
         env:
