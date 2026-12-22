@@ -1,12 +1,13 @@
 "use client";
 
-import { BookOpen, Bot, LayoutDashboard, Settings, UserRound } from "lucide-react";
+import { BookOpen, Bot, Coins, LayoutDashboard, Settings, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// short: for the phone's bottom menu, where 5 buttons share the width
+// short: for the phone's bottom menu, where 6 buttons share the width
 const ITEMS = [
   { href: "/", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
+  { href: "/coins", label: "Coins", short: "Coins", icon: Coins },
   { href: "/kairos", label: "Kairos trades", short: "Kairos", icon: Bot },
   { href: "/practice", label: "My practice", short: "Practice", icon: UserRound },
   { href: "/guide", label: "Guide", short: "Guide", icon: BookOpen },
@@ -14,7 +15,9 @@ const ITEMS = [
 ];
 
 function isActive(path: string, href: string) {
-  if (href === "/") return path === "/" || path.startsWith("/coin");
+  if (href === "/") return path === "/";
+  // A coin's own page belongs to the Coins list
+  if (href === "/coins") return path.startsWith("/coin");
   return path.startsWith(href);
 }
 
@@ -22,7 +25,7 @@ export default function NavLinks({ variant }: { variant: "side" | "tabs" }) {
   const path = usePathname();
   if (variant === "tabs") {
     return (
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-6">
         {ITEMS.map(({ href, short, icon: Icon }) => {
           const active = isActive(path, href);
           return (

@@ -7,40 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { CoinIcon } from "@/components/coin-icon";
 import { FavoriteStar } from "@/components/favorite-star";
 import { price } from "@/lib/format";
+import { BIG_COIN_USD, SYMBOL_RE, loadMarkets, type Market } from "@/lib/markets";
 import type { Currency } from "@/lib/types";
-
-const SYMBOL_RE = /^[A-Z0-9]{2,15}USDT$/;
-const BIG_COIN_USD = 50_000_000; // same as the worker: smaller coins get no call
-
-interface Market {
-  symbol: string;
-  price: number;
-  change: number; // 24h, %
-  volume: number; // 24h, in USDT
-}
-
-// All Binance USDT coins, fetched once per visit when the search first opens
-let marketsPromise: Promise<Market[]> | null = null;
-function loadMarkets(): Promise<Market[]> {
-  marketsPromise ??= fetch("https://data-api.binance.vision/api/v3/ticker/24hr?type=MINI")
-    .then((r) => (r.ok ? r.json() : []))
-    .then((rows: { symbol: string; lastPrice: string; openPrice: string; quoteVolume: string }[]) =>
-      rows
-        .filter((t) => SYMBOL_RE.test(t.symbol) && +t.quoteVolume > 0)
-        .map((t) => ({
-          symbol: t.symbol,
-          price: +t.lastPrice,
-          change: +t.openPrice ? (+t.lastPrice / +t.openPrice - 1) * 100 : 0,
-          volume: +t.quoteVolume,
-        }))
-        .sort((a, b) => b.volume - a.volume),
-    )
-    .catch(() => {
-      marketsPromise = null; // try again next time
-      return [];
-    });
-  return marketsPromise;
-}
 
 /** Ctrl+K coin search: every Binance USDT coin, with a star to add it to favorites.
  *  Uses the native <dialog>, so no extra library. */
