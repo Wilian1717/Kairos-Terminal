@@ -10,6 +10,8 @@ export default function LoginPage() {
     <main className="flex min-h-dvh items-center justify-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-8">
         <div className="flex flex-col items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element -- one small local SVG, nothing to optimize */}
+          <img src="/kairos-logo.svg" alt="" width={112} height={112} className="mb-2 size-28" />
           <Logo />
           <p className="text-sm text-muted-foreground">The right moment, or no trade.</p>
         </div>
