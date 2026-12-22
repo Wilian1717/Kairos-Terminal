@@ -331,3 +331,60 @@ export async function getMainBalanceUsd(): Promise<number> {
   const main = kairosMain(await getAccounts());
   return main ? main.start_balance_usd * main.equity_multiplier : 1000;
 }
+
+export interface CheckRow {
+  symbol: string;
+  call: Report["call"];
+  candle_time: string;
+  created_at: string;
+  low_liquidity: boolean;
+}
+
+/** Kairos's regular 4-hour checks since a time (not the ones you asked for), newest first. */
+export const getRecentChecks = cache(async (sinceIso: string): Promise<CheckRow[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("reports")
+    .select("symbol, call, candle_time, created_at, low_liquidity")
+    .eq("scheduled", true)
+    .gte("created_at", sinceIso)
+    .order("created_at", { ascending: false })
+    .limit(300);
+  return (data as CheckRow[] | null) ?? [];
+});
+
+export interface CheckStats {
+  total: number;
+  pump: number;
+  dump: number;
+  /** the highest "chance of going up" in those checks (0 to 1) */
+  bestUp: number | null;
+}
+
+/** How Kairos's regular checks went since a time: why it did or didn't buy. */
+export const getCheckStats = cache(async (sinceIso: string): Promise<CheckStats> => {
+  const supabase = await createClient();
+  const base = () =>
+    supabase
+      .from("reports")
+      .select("id", { count: "exact", head: true })
+      .eq("scheduled", true)
+      .eq("low_liquidity", false)
+      .gte("created_at", sinceIso);
+  const [all, pump, dump, best] = await Promise.all([
+    base(),
+    base().eq("call", "PUMP"),
+    base().eq("call", "DUMP"),
+    supabase
+      .from("reports")
+      .select("p_up")
+      .eq("scheduled", true)
+      .eq("low_liquidity", false)
+      .gte("created_at", sinceIso)
+      .not("p_up", "is", null)
+      .order("p_up", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  return { total: all.count ?? 0, pump: pump.count ?? 0, dump: dump.count ?? 0, bestUp: best.data?.p_up ?? null };
+});

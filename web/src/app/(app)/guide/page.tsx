@@ -37,6 +37,32 @@ export default function GuidePage() {
         </div>
       </Panel>
 
+      <Panel title="The dashboard">
+        <div className="flex flex-col gap-3 text-sm leading-relaxed">
+          <p>
+            The dashboard answers two questions in a few seconds: <em>how am I doing, and does anything need me right now?</em>
+          </p>
+          <ul className="flex list-disc flex-col gap-1.5 pl-5">
+            <li>
+              <strong>The four boxes</strong> show your practice money, Kairos&apos;s practice money, your open trades with their
+              live profit, and your orders waiting for a price.
+            </li>
+            <li>
+              <strong>Needs your attention</strong> lists only what matters now, such as a trade close to its stop loss, a target
+              that was reached, or bad news on a coin. When it says &quot;All quiet&quot;, there is nothing to do.
+            </li>
+            <li>
+              <strong>Your favorites</strong> show the live price and Kairos&apos;s latest call. Tap a coin to see its chart and
+              Kairos&apos;s full check, and to trade it.
+            </li>
+            <li>
+              <strong>Recent activity</strong> is a timeline of the last 7 days: every check, buy and sale. When you come back
+              after a while, a gold box at the top sums up what happened while you were away.
+            </li>
+          </ul>
+        </div>
+      </Panel>
+
       <Panel title="The three answers">
         <ul className="flex flex-col gap-4 text-sm leading-relaxed">
           <li className="flex gap-3">

@@ -9,7 +9,8 @@ import { PageTitle, Panel, Tile } from "@/components/panel";
 import { gradeSummary } from "@/components/live-report-card";
 import { CoinSummary, TradeRow } from "@/components/trade-story";
 import { MIN_TRADES, StatTiles, TooEarly } from "@/components/trade-stats";
-import { getAccounts, getCheckGrades, getMoney, getMonthlySummaries, getNewsBrakes, getPerformance, getTrades } from "@/lib/data";
+import { waitingWords } from "@/lib/dashboard";
+import { getAccounts, getCheckGrades, getCheckStats, getMoney, getMonthlySummaries, getNewsBrakes, getPerformance, getTrades } from "@/lib/data";
 import { coin, dateOnly, dateTime, money, pct, riskX, signedPct } from "@/lib/format";
 import { plainWord, type TermKey } from "@/lib/glossary";
 import { isFuture } from "@/lib/time";
@@ -76,12 +77,13 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
   }
   const account = accounts.find((a) => a.id === sp.account) ?? accounts[0];
   const coinFilter = typeof sp.coin === "string" && /^[A-Z0-9]{2,15}USDT$/.test(sp.coin) ? sp.coin : null;
-  const [snap, trades, summaries, brakes, grades] = await Promise.all([
+  const [snap, trades, summaries, brakes, grades, checkStats] = await Promise.all([
     getPerformance(account.id),
     getTrades(account.id, 1000),
     getMonthlySummaries(account.id),
     getNewsBrakes(),
     getCheckGrades(),
+    getCheckStats(account.start_at),
   ]);
   const card = gradeSummary(grades);
   const pump = card.byCall.PUMP;
@@ -195,10 +197,13 @@ export default async function KairosPage({ searchParams }: PageProps<"/kairos">)
             canSell={false}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            No open trades right now. Kairos buys only when a scheduled check says PUMP, and most checks say SKIP, so this can
-            take a while.
-          </p>
+          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+            <p>
+              No open trades right now. Kairos buys only when a scheduled check says PUMP, and most checks say SKIP, so this
+              can take a while.
+            </p>
+            {!t.finished && <p className="rounded-lg bg-raised px-3 py-2.5">{waitingWords(checkStats)}</p>}
+          </div>
         )}
       </Panel>
 

@@ -4,12 +4,13 @@ import { BookOpen, Bot, LayoutDashboard, Settings, UserRound } from "lucide-reac
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+// short: for the phone's bottom menu, where 5 buttons share the width
 const ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/kairos", label: "Kairos trades", icon: Bot },
-  { href: "/practice", label: "My practice", icon: UserRound },
-  { href: "/guide", label: "Guide", icon: BookOpen },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "Dashboard", short: "Dashboard", icon: LayoutDashboard },
+  { href: "/kairos", label: "Kairos trades", short: "Kairos", icon: Bot },
+  { href: "/practice", label: "My practice", short: "Practice", icon: UserRound },
+  { href: "/guide", label: "Guide", short: "Guide", icon: BookOpen },
+  { href: "/settings", label: "Settings", short: "Settings", icon: Settings },
 ];
 
 function isActive(path: string, href: string) {
@@ -22,16 +23,17 @@ export default function NavLinks({ variant }: { variant: "side" | "tabs" }) {
   if (variant === "tabs") {
     return (
       <ul className="grid grid-cols-5">
-        {ITEMS.map(({ href, label, icon: Icon }) => {
+        {ITEMS.map(({ href, short, icon: Icon }) => {
           const active = isActive(path, href);
           return (
             <li key={href}>
               <Link
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active ? "text-gold" : "text-muted-foreground"}`}
               >
                 <Icon className="size-5" aria-hidden />
-                {label}
+                {short}
               </Link>
             </li>
           );

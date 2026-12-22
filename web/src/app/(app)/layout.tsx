@@ -1,6 +1,5 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
 
 import AnalyzeButton from "@/components/analyze-button";
 import CurrencyToggle from "@/components/currency-toggle";
@@ -50,9 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <LastRun runs={runs} compact />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Suspense fallback={null}>
-            <AnalyzeButton fallback={settings.watchlist[0] ?? "BTCUSDT"} />
-          </Suspense>
+          <AnalyzeButton />
           <Link
             href={chipMine ? "/practice" : "/kairos"}
             className="num hidden rounded-lg bg-raised px-3 py-1.5 text-xs hover:text-gold sm:inline"
