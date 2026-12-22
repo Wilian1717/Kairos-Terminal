@@ -194,6 +194,17 @@ NEWS_BRAKE_MAX_SENTIMENT = -0.6                 # -1 (very bad) to 1 (very good)
 NEWS_BRAKE_TYPES = ("hack", "regulation", "listing")   # "listing" + very bad = a delisting
 NEWS_BRAKE_HOURS = 24                           # only fresh headlines
 
+# ---------------------------------------------------------------- news watch (warning only)
+# Every hour: new headlines about coins in open trades, yours and Kairos's, so big news
+# between the 4-hour checks isn't missed. It only warns on the dashboard; it never sells.
+# The AI rates the headlines; these rules decide what is worth a warning.
+NEWS_WATCH_FRESH_HOURS = 6        # headlines from the last 6 hours (feeds can list news late)
+NEWS_WATCH_MIN_IMPORTANCE = 4     # same bar as the news brake: only big news
+NEWS_WATCH_BAD = -0.5             # sentiment at or below this: bad news (a bit wider than the brake: it only warns)
+NEWS_WATCH_GOOD = 0.5             # sentiment at or above this: good news
+NEWS_WATCH_MAX_HEADLINES = 30     # per hour, so one AI request stays small (free limits)
+NEWS_WATCH_KEEP_DAYS = 14         # scored headlines are kept this long so none is scored twice
+
 # ---------------------------------------------------------------- hot coins
 # Hourly: big coins that are in the news AND traded much more than usual.
 # Code picks them; the AI only writes a short "why it's in the news" line.

@@ -289,6 +289,43 @@ def explain_hot(coins: list[dict]) -> dict[str, str] | None:
     return out
 
 
+RATE_SCHEMA = {
+    "type": "object",
+    "properties": {"news": REPORT_SCHEMA["properties"]["news"]},
+    "required": ["news"],
+}
+
+
+def rate_headlines(items: list[dict]) -> dict[str, dict] | None:
+    """Score headlines for the coin each one is about: how good or bad, and how big.
+    items: [{id, coin, title, source}]. One request for all of them. Code decides
+    what to do with the scores. Returns {id: {sentiment, importance, type}}, or None
+    if the AI fails (then nothing is saved and the next hour tries again)."""
+    if not items:
+        return {}
+    user = ("Headlines about coins (JSON):\n" + json.dumps(items) + "\n\n"
+            "Rate each headline for ITS coin only: sentiment from -1.0 (very bad for the price) to 1.0 "
+            "(very good), importance from 1 (minor) to 5 (huge, like a hack, a ban, a delisting or a big "
+            "exchange listing), and its type. Most headlines are minor: use 4 or 5 only for real events. "
+            'Reply as JSON: {"news": [{"id": "w1", "sentiment": -0.2, "importance": 2, "type": "other"}]}')
+    try:
+        raw = parse_json(chat([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}],
+                              schema=RATE_SCHEMA, max_tokens=60 + 40 * len(items)))
+    except Exception as e:
+        _fail(e)
+        return None
+    known = {it["id"] for it in items}
+    out: dict[str, dict] = {}
+    for tag in raw.get("news", []):
+        try:
+            t = NewsTag(**tag)   # one bad tag is dropped, the rest are kept
+        except Exception:
+            continue
+        if t.id in known:
+            out[t.id] = {"sentiment": t.sentiment, "importance": t.importance, "type": t.type}
+    return out
+
+
 def explain_trade(info: dict) -> str | None:
     """2 to 3 lines on why a closed trade likely won or lost, from tags and headlines only."""
     user = ("Closed paper trade (JSON):\n" + json.dumps(info) + "\n\n"

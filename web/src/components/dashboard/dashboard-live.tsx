@@ -329,6 +329,7 @@ function SinceLastVisit({ events, prev, m }: { events: DashEvent[]; prev: number
     n("order").length && `${plural(n("order").length, "order", "orders")} ended`,
     n("check").length && `${plural(n("check").length, "check", "checks")} with a PUMP or DUMP call`,
     n("brake").length && `${plural(n("brake").length, "buy", "buys")} stopped by bad news`,
+    n("news").length && `${plural(n("news").length, "news warning", "news warnings")} on coins in your trades`,
     n("learned").length && "Kairos re-learned",
   ].filter(Boolean);
   return (

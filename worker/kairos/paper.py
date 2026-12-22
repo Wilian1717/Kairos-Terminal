@@ -8,6 +8,8 @@
    regular check 16 hours later (the live report card).
 6. Save a performance snapshot (so pages load fast) and a heartbeat.
 7. The hot coins list, and its 24-hour scoreboard.
+8. The news watch: new headlines about coins in open trades, scored by the AI,
+   so big news between the 4-hour checks shows on the dashboard (warning only).
 Also: USD/IDR rate once a day, a monthly AI summary, and small clean-ups.
 """
 
@@ -16,7 +18,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from kairos import ai, config, hot, http, safety
+from kairos import ai, config, hot, http, news_watch, safety
 from kairos.analyze import ensure_accounts, ensure_settings, load_active_model
 from kairos.data.history import INTERVAL_HOURS
 from kairos.data.market import get_provider
@@ -357,6 +359,7 @@ def cleanup(db: DB) -> None:
     db.delete("trade_snapshots", {"kind": "eq.update",
                                   "taken_at": f"lt.{(now - pd.Timedelta(days=180)).isoformat()}"})
     db.delete("hot_lists", {"created_at": f"lt.{(now - pd.Timedelta(days=3)).isoformat()}"})  # pages show the newest
+    db.delete("watched_news", {"created_at": f"lt.{(now - pd.Timedelta(days=config.NEWS_WATCH_KEEP_DAYS)).isoformat()}"})
 
 
 def run() -> int:
@@ -386,6 +389,10 @@ def run() -> int:
             details["hot_scored"] = hot.score_picks(db, get_provider())
         except Exception as e:
             details["hot_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        try:  # after the hot list, which already read the news sites this run (shared cache)
+            details["news_watch"] = news_watch.watch(db)
+        except Exception as e:
+            details["news_watch_error"] = f"{type(e).__name__}: {str(e)[:200]}"
         cleanup(db)
         db.finish_run(run_id, "ok", details)
         log("paper check: ok")

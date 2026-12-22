@@ -15,6 +15,7 @@ import {
   getLastRuns,
   getLatestReports,
   getMoney,
+  getNewsAlerts,
   getNewsBrakes,
   getOrders,
   getRecentChecks,
@@ -35,7 +36,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
 
   const now = nowMs();
   const weekAgo = new Date(now - ACTIVITY_DAYS * 24 * 3600e3).toISOString();
-  const [settings, m, accounts, reports, runs, model, hotList, hotPicks, brakes, checks] = await Promise.all([
+  const [settings, m, accounts, reports, runs, model, hotList, hotPicks, brakes, checks, alerts] = await Promise.all([
     getSettings(),
     getMoney(),
     getAccounts(),
@@ -46,6 +47,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
     getHotPicks(),
     getNewsBrakes(),
     getRecentChecks(weekAgo),
+    getNewsAlerts(weekAgo),
   ]);
   const watchlist = settings.watchlist.length ? settings.watchlist : DEFAULT_WATCHLIST;
   const mine = myAccount(accounts);
@@ -75,11 +77,12 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
     reports,
     orders,
     brakes,
+    alerts,
     main,
     runs,
     m,
   });
-  const events = buildEvents({ now, trades: allTrades, profits, orders, checks, brakes, modelAt: model?.created_at ?? null, m });
+  const events = buildEvents({ now, trades: allTrades, profits, orders, checks, brakes, alerts, modelAt: model?.created_at ?? null, m });
 
   const analyze = runs.analyze;
   const paper = runs.paper;

@@ -351,3 +351,19 @@ export interface AnalysisRequest {
   result_id: string | null;
   created_at: string;
 }
+
+/** A headline the hourly news watch read for a coin in an open trade, with the AI's scores.
+ *  level is set only for news big enough to warn about. */
+export interface WatchedNews {
+  id: string;
+  created_at: string;
+  symbol: string;
+  title: string;
+  url: string | null;
+  source: string | null;
+  published_at: string;
+  sentiment: number | null;
+  importance: number | null;
+  type: string | null;
+  level: "bad" | "big" | "good" | null;
+}

@@ -21,6 +21,7 @@ import type {
   Settings,
   Snapshot,
   Trade,
+  WatchedNews,
 } from "@/lib/types";
 
 // cache(): several components on one page can ask for the same data and the
@@ -395,4 +396,30 @@ export const getCheckStats = cache(async (sinceIso: string): Promise<CheckStats>
       .maybeSingle(),
   ]);
   return { total: all.count ?? 0, pump: pump.count ?? 0, dump: dump.count ?? 0, bestUp: best.data?.p_up ?? null };
+});
+
+/** News watch warnings (big news on coins in open trades) since a time, newest first. */
+export const getNewsAlerts = cache(async (sinceIso: string): Promise<WatchedNews[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("watched_news")
+    .select("*")
+    .not("level", "is", null)
+    .gte("published_at", sinceIso)
+    .order("published_at", { ascending: false })
+    .limit(100);
+  return (data as WatchedNews[] | null) ?? [];
+});
+
+/** Every headline the news watch read about one coin since a time (for a trade's page). */
+export const getWatchedNews = cache(async (symbol: string, sinceIso: string): Promise<WatchedNews[]> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("watched_news")
+    .select("*")
+    .eq("symbol", symbol)
+    .gte("published_at", sinceIso)
+    .order("published_at", { ascending: false })
+    .limit(200);
+  return (data as WatchedNews[] | null) ?? [];
 });

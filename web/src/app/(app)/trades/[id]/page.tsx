@@ -8,6 +8,7 @@ import CheckStatus from "@/components/check-status";
 import { CoinIcon } from "@/components/coin-icon";
 import { Hint } from "@/components/hint";
 import { KairosCheckHeader, KairosNotes, KairosWhy } from "@/components/kairos-check";
+import { NewsWatchPanel } from "@/components/news-watch";
 import OpenTradesLive from "@/components/open-trades-live";
 import { PageTitle, Panel, Tile } from "@/components/panel";
 import { SimpleAnswer } from "@/components/simple-answer";
@@ -24,6 +25,7 @@ import {
   getSnapshots,
   getTrade,
   getTrades,
+  getWatchedNews,
 } from "@/lib/data";
 import { coin, dateTime, duration, money, pct, price, signedMoney, signedPct, timeAgo } from "@/lib/format";
 import { plainWord } from "@/lib/glossary";
@@ -188,7 +190,10 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
 
   // Kairos's newest check on this coin, for the analyzer next to an open trade
   const rep = closed ? null : (reports.find((r) => r.symbol === trade.symbol) ?? null);
-  const news = rep ? await getNews(rep.id) : [];
+  const [news, watched] = await Promise.all([
+    rep ? getNews(rep.id) : [],
+    closed ? [] : getWatchedNews(trade.symbol, trade.opened_at),
+  ]);
   const renderedAt = nowMs();
   const starred = settings.watchlist.includes(trade.symbol);
   const check = checkState(rep, trade.symbol, renderedAt, starred);
@@ -357,6 +362,7 @@ export default async function TradePage({ params }: PageProps<"/trades/[id]">) {
           <div className="min-w-0 xl:col-start-1 xl:row-start-1">{chart}</div>
           <div className="flex min-w-0 flex-col gap-4 xl:col-start-2 xl:row-span-3 xl:row-start-1">
             <OpenTradesLive trades={[trade]} invested={{ [trade.id]: invested }} currency={m.currency} rate={m.rate} canSell={mine} single />
+            <NewsWatchPanel symbol={trade.symbol} items={watched} mine={mine} />
             <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 md:p-5">
               <KairosCheckHeader symbol={trade.symbol} rep={rep} starred={starred} check={check} m={m} renderedAt={renderedAt} />
               <CheckStatus symbol={trade.symbol} check={check} waitingForRegular={check.stale && check.autoAt > renderedAt} />

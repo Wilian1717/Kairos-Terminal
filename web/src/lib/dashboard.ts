@@ -4,7 +4,7 @@
 
 import type { CheckRow, CheckStats } from "./data";
 import { coin, dateTime, pct, price, signedMoney } from "./format";
-import type { Account, Currency, NewsBrakeRow, PracticeOrder, Report, Run, Trade } from "./types";
+import type { Account, Currency, NewsBrakeRow, PracticeOrder, Report, Run, Trade, WatchedNews } from "./types";
 
 // Why these numbers:
 /** Kairos buys only when its chance of going up is at least this (worker/kairos/config.py CALL_MIN_PROB). */
@@ -25,6 +25,10 @@ const CHECK_LATE_HOURS = 5;
 const TRADES_LATE_HOURS = 2;
 /** News that stopped a buy stays on the dashboard this long. */
 const BRAKE_HOURS = 8;
+/** A news watch warning stays in "Needs your attention" this long (then only in Recent activity). */
+export const NEWS_ALERT_HOURS = 12;
+/** At most this many news warnings per coin, so one busy story doesn't fill the list. */
+const NEWS_PER_COIN = 2;
 
 const HOUR = 3600e3;
 
@@ -45,7 +49,7 @@ export interface DashEvent {
   text: string;
   href?: string;
   /** what kind of thing happened, for "Since your last visit" */
-  kind: "bought" | "target" | "finished" | "order" | "check" | "brake" | "learned";
+  kind: "bought" | "target" | "finished" | "order" | "check" | "brake" | "learned" | "news";
   /** for finished trades: the whole trade's profit after fees */
   profit?: number | null;
   /** routine (a check that said SKIP everywhere): left out of "Since your last visit" */
@@ -68,6 +72,7 @@ export function staticNotices(o: {
   reports: Report[];
   orders: PracticeOrder[];
   brakes: NewsBrakeRow[];
+  alerts: WatchedNews[];
   main: Account | undefined;
   runs: Record<string, Run>;
   m: Money;
@@ -117,6 +122,19 @@ export function staticNotices(o: {
     });
   }
 
+  // Big news from the hourly news watch on a coin still held (yours first)
+  const perCoin = new Map<string, number>();
+  for (const a of o.alerts) {
+    if (!a.level || since(a.published_at) > NEWS_ALERT_HOURS * HOUR) continue;
+    const held = o.allTrades.filter(
+      (t) => t.status === "open" && t.symbol === a.symbol && new Date(t.opened_at).getTime() < new Date(a.published_at).getTime(),
+    );
+    const t = held.find((x) => x.source === "manual") ?? held[0];
+    if (!t || (perCoin.get(a.symbol) ?? 0) >= NEWS_PER_COIN) continue;
+    perCoin.set(a.symbol, (perCoin.get(a.symbol) ?? 0) + 1);
+    out.push(newsNotice(a, t));
+  }
+
   // A waiting order ends soon
   for (const od of o.orders) {
     if (od.status !== "waiting") continue;
@@ -155,6 +173,27 @@ export function staticNotices(o: {
   return out;
 }
 
+const NEWS_WORD = { bad: "Bad news", big: "Big news", good: "Good news" } as const;
+const NEWS_TONE: Record<"bad" | "big" | "good", Tone> = { bad: "bad", big: "warn", good: "good" };
+
+function newsNotice(a: WatchedNews, t: Trade): Notice {
+  const level = a.level ?? "big";
+  const mine = t.source === "manual";
+  const tail = !mine
+    ? ""
+    : level === "bad"
+      ? " Kairos never sells for you, so check your stop loss."
+      : level === "big"
+        ? " Have a look at your trade."
+        : "";
+  return {
+    key: `news-${a.id}`,
+    tone: mine ? NEWS_TONE[level] : "info",
+    href: `/trades/${t.id}`,
+    text: `${NEWS_WORD[level]} on ${coin(a.symbol)}, which ${mine ? "you hold" : "Kairos holds"}: "${a.title}".${tail}`,
+  };
+}
+
 function endWords(t: Trade): string {
   switch (t.exit_reason) {
     case "stop":
@@ -180,6 +219,7 @@ export function buildEvents(o: {
   orders: PracticeOrder[];
   checks: CheckRow[];
   brakes: NewsBrakeRow[];
+  alerts: WatchedNews[];
   modelAt: string | null;
   m: Money;
 }): DashEvent[] {
@@ -285,6 +325,19 @@ export function buildEvents(o: {
       kind: "brake",
       href: `/coin/${b.symbol}`,
       text: `Bad news stopped a buy of ${coin(b.symbol)}: "${b.headline.title}"`,
+    });
+  }
+
+  for (const a of o.alerts) {
+    if (!a.level || !recent(a.published_at)) continue;
+    const t = o.trades.find((x) => x.symbol === a.symbol && x.status === "open");
+    out.push({
+      key: `news-${a.id}`,
+      at: a.published_at,
+      tone: NEWS_TONE[a.level],
+      kind: "news",
+      href: t ? `/trades/${t.id}` : `/coin/${a.symbol}`,
+      text: `News watch, ${NEWS_WORD[a.level].toLowerCase()} on ${coin(a.symbol)}: "${a.title}"`,
     });
   }
 

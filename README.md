@@ -32,6 +32,8 @@ Full plan: [KAIROS_SPEC.md](KAIROS_SPEC.md).
 | Extra: Supabase timer for the workflows (GitHub's own schedule is unreliable) | done, needs the token in Supabase Vault, see below |
 | Extra: live report card (every regular check marked 16 hours later by the hourly job, next to the tests) | done |
 | Extra: fair test of more information (buyers vs sellers, whole-market mood, Fear & Greed) | done: none helped, so none is used |
+| Extra: overview dashboard (needs your attention, live open trades, recent activity, since your last visit) and a Coins page (every Binance USDT coin, live) | done |
+| Extra: hourly news watch for coins in open trades (AI scores new headlines, big ones warn on the dashboard; never sells) | done |
 
 Next: paper trade for at least a month and 30+ closed trades before trusting
 anything here with real money.

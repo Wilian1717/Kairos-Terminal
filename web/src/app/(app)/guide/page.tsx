@@ -52,6 +52,11 @@ export default function GuidePage() {
               that was reached, or bad news on a coin. When it says &quot;All quiet&quot;, there is nothing to do.
             </li>
             <li>
+              <strong>The news watch</strong> reads new headlines every hour about each coin in an open trade, yours or
+              Kairos&apos;s, so big news between the 4-hour checks isn&apos;t missed. Big news shows up in Needs your attention
+              and on the trade&apos;s screen. It only warns: Kairos never sells your trades for you.
+            </li>
+            <li>
               <strong>Your favorites</strong> show the live price and Kairos&apos;s latest call. Tap a coin to see its chart and
               Kairos&apos;s full check, and to trade it.
             </li>
