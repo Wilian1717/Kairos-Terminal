@@ -238,17 +238,25 @@ export const getBacktests = cache(async (limit = 5): Promise<BacktestRun[]> => {
   return (data as BacktestRun[] | null) ?? [];
 });
 
+// One read per kind: the hourly and 4-hourly runs would push the weekly one
+// out of a single "newest runs" list within a day
+const WORKFLOWS = ["analyze", "paper", "retrain", "backtest"];
+
 export const getLastRuns = cache(async (): Promise<Record<string, Run>> => {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("runs")
-    .select("id, workflow, started_at, finished_at, status")
-    .order("started_at", { ascending: false })
-    .limit(40);
+  const rows = await Promise.all(
+    WORKFLOWS.map((w) =>
+      supabase
+        .from("runs")
+        .select("id, workflow, started_at, finished_at, status")
+        .eq("workflow", w)
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ),
+  );
   const out: Record<string, Run> = {};
-  for (const r of (data as Run[] | null) ?? []) {
-    if (!out[r.workflow]) out[r.workflow] = r;
-  }
+  for (const { data } of rows) if (data) out[(data as Run).workflow] = data as Run;
   return out;
 });
 
