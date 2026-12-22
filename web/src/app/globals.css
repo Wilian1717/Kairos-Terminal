@@ -92,3 +92,25 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Login page: the logo comes alive. The Greek key ring turns slowly, and the
+   clock hand sweeps once and stops just past 12: the right moment. */
+@keyframes kairos-turn { to { transform: rotate(360deg); } }
+@keyframes kairos-hand {
+  from { transform: rotate(-360deg); }
+  82% { transform: rotate(7deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes kairos-glow {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 0.8; transform: scale(1.04); }
+}
+@keyframes kairos-rise { from { opacity: 0; transform: translateY(12px); } }
+.kairos-ring { animation: kairos-turn 120s linear infinite; }
+/* The hand turns around its own hub, which sits a little off the ring's center in the image */
+.kairos-hand { transform-origin: 50.83% 50.83%; animation: kairos-hand 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both; }
+.kairos-glow { animation: kairos-glow 6s ease-in-out infinite; }
+.kairos-rise { animation: kairos-rise 0.7s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .kairos-ring, .kairos-hand, .kairos-glow, .kairos-rise { animation: none; }
+}
