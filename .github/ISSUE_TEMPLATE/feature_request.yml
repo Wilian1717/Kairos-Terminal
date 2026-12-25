@@ -1,0 +1,27 @@
+name: Feature idea
+description: Suggest something new or better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Kairos's rules
+      description: Ideas must keep the project's core rules (see CONTRIBUTING.md).
+      options:
+        - label: It doesn't need real money, exchange keys or order placement.
+          required: true
+        - label: It doesn't need a paid service.
+          required: true

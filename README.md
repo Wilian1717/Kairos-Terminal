@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Wilian1717/kairos-terminal/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Wilian1717/kairos-terminal/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react&logoColor=61DAFB">
   <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
@@ -146,6 +148,9 @@ already carry most of this information.
 - **Strict browser protection.** A per-request nonce Content-Security-Policy, HSTS, frame blocking and a locked-down Permissions-Policy.
 - **Quiet public logs.** The repository is public, so the worker's Actions logs never print prices, calls, balances or results. Details go to a private table.
 - **Checked.** A December 2026 audit against [Aegis](https://github.com/Wilian1717/AEGIS) Level 2 found no high or medium issues.
+- **Watched.** GitHub secret scanning with push protection, Dependabot security alerts, and tests on every push.
+
+Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Tech stack
 
@@ -296,6 +301,16 @@ dashboard and the Coins page.
 
 **Next:** keep practice trading for at least a month and 30+ closed trades before trusting anything here with real
 money.
+
+## Contributing
+
+Ideas, bug reports and small fixes are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: it lists the
+rules every change must keep, like never touching real money and staying free to run.
+
+## License
+
+Released under the [MIT License](LICENSE). You may use, copy, change and share the code, as long as the license
+notice stays with it. The software comes with no warranty, and nothing it shows is financial advice.
 
 ## Credits
 
