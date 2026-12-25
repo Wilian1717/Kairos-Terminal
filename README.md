@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/Wilian1717/Kairos-Terminal/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Wilian1717/Kairos-Terminal/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="#status"><img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-orange"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react&logoColor=61DAFB">
   <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white">
@@ -39,6 +40,11 @@ It is a private, single-user dashboard. A Python worker reads the market every f
 chance of a big move, code turns that into a plan with a stop loss and targets, and an AI explains the plan in words a
 beginner understands. Kairos then trades its own calls with pretend money, so every claim it makes is checked against
 what really happened.
+
+> [!WARNING]
+> **Early development.** Kairos is still young. Features, numbers and even the model can change from week to week,
+> and its live practice record is only just starting. Treat everything it shows as an experiment, not as a proven
+> trading tool.
 
 > [!IMPORTANT]
 > Kairos never touches real money. There are no exchange keys, no order placement and no withdrawals anywhere in this
@@ -294,10 +300,18 @@ select status_code, error_msg from net._http_response order by created desc limi
 
 ## Status
 
+**Early development.** The core is built and running every day, but Kairos is still proving itself.
+
 All planned milestones are built and running: data and model, the report engine, news and AI, the database and
 worker, the website, the buttons, practice trading, and the weekly retrain. On top of the plan: trading by hand next
 to Kairos, buy-at-a-price orders, the news brake and news watch, hot coins, the live report card, the overview
 dashboard and the Coins page.
+
+**What "early" means here:**
+
+- The backtest shows **no proven edge yet** (see [Honest results](#honest-results)).
+- The live practice record is just starting. Kairos waits for clear chances, so its first trades can take weeks.
+- Expect changes: features, pages and rules are still being added and tuned.
 
 **Next:** keep practice trading for at least a month and 30+ closed trades before trusting anything here with real
 money.
