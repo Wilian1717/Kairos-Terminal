@@ -306,6 +306,7 @@ money.
 
 Ideas, bug reports and small fixes are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first: it lists the
 rules every change must keep, like never touching real money and staying free to run.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

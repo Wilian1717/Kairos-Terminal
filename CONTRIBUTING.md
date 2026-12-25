@@ -3,6 +3,8 @@
 Thanks for your interest in Kairos Terminal. It is a personal project, built for one owner and shared in the open, so
 the roadmap follows the owner's needs. Ideas, bug reports and small fixes are very welcome.
 
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 - **Found a bug?** Open an issue with the bug report form. Include steps to reproduce it and what you expected.
