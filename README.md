@@ -44,7 +44,7 @@ what really happened.
 
 ## What it does
 
-| | |
+| Feature | What you get |
 |---|---|
 | **Calls with a full plan** | Every 4 hours it checks your favorite coins and answers PUMP (likely up), DUMP (likely down, a warning only) or SKIP (not clear, so wait). A PUMP comes with an entry, a stop loss under a real floor in the chart, five targets, and a size that risks 1% of the account. |
 | **Plain-English explanations** | Gemini writes what the chart and the news mean, using only numbers the code gives it. A guard removes any sentence with a number that wasn't in the input. |
@@ -61,31 +61,15 @@ what really happened.
 
 ```mermaid
 flowchart LR
-    subgraph GH["GitHub Actions · Python worker"]
-        A["analyze<br/>every 4 hours"]
-        P["paper<br/>every hour"]
-        R["retrain<br/>every Monday"]
-        B["backtest<br/>on request"]
-    end
-    subgraph SB["Supabase · Postgres with RLS"]
-        DB[("reports · trades · orders<br/>news · model versions")]
-        T["pg_cron timer"]
-    end
-    subgraph VC["Vercel · Next.js"]
-        W["Website<br/>private login"]
-    end
-    BN["Binance<br/>public market data"]
-    NW["Google News +<br/>5 crypto sites"]
-    AI["Gemini<br/>free tier"]
+    T["⏱ Supabase timer<br/>starts each job on time"] --> W
+    M["📈 Binance prices<br/>📰 crypto news"] --> W
+    W["🐍 Python worker<br/>GitHub Actions"] <-->|numbers in, words out| AI["✍️ Gemini<br/>explains in plain English"]
+    W --> DB[("🗄 Supabase database<br/>locked to one owner")]
+    DB -->|live updates| S["🖥 Website on Vercel<br/>private login"]
+    S -->|Analyze button| W
 
-    T -- starts on time --> GH
-    BN --> A & P
-    NW --> A & P
-    A & P --> AI
-    A & P & R & B --> DB
-    DB -- live updates --> W
-    W -- Analyze / Backtest button --> GH
-    BN -- live prices in the browser --> W
+    classDef gold fill:#16161a,stroke:#c8a24a,color:#ece8de,stroke-width:1.5px
+    class T,M,W,AI,DB,S gold
 ```
 
 | Job | When (WIB) | What it does |
