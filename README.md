@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Wilian1717/kairos-terminal/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Wilian1717/kairos-terminal/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/Wilian1717/Kairos-Terminal/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Wilian1717/Kairos-Terminal/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-20232a?logo=react&logoColor=61DAFB">
@@ -167,7 +167,7 @@ Found a security problem? Please report it privately, as described in [SECURITY.
 ## Project structure
 
 ```
-kairos-terminal/
+Kairos-Terminal/
 ├── web/                 Next.js website
 │   ├── src/app/         pages: dashboard, coins, trades, practice, guide, settings
 │   ├── src/components/  charts, trade cards, dashboard, report card
@@ -237,12 +237,12 @@ for the buttons `GITHUB_DISPATCH_TOKEN` and `GITHUB_REPO`. Never put the service
 
 <br>
 
-1. Sign in to vercel.com with GitHub. Add New > Project > import `kairos-terminal`.
+1. Sign in to vercel.com with GitHub. Add New > Project > import `Kairos-Terminal`.
 2. Root Directory: `web`. Framework: Next.js (found automatically).
 3. Environment variables:
    - `NEXT_PUBLIC_SUPABASE_URL`: your Supabase project URL
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the publishable key (`sb_publishable_...`)
-   - `GITHUB_REPO`: `your-name/kairos-terminal`
+   - `GITHUB_REPO`: `your-name/Kairos-Terminal`
    - `GITHUB_DISPATCH_TOKEN`: the token from the next step
 4. Deploy. `web/vercel.json` runs the server in Singapore, next to Supabase.
 
@@ -255,7 +255,7 @@ for the buttons `GITHUB_DISPATCH_TOKEN` and `GITHUB_REPO`. Never put the service
 
 GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token:
 
-- Repository access: Only select repositories > `kairos-terminal`
+- Repository access: Only select repositories > `Kairos-Terminal`
 - Permissions > Repository > Actions: Read and write. Nothing else.
 - Expiration: up to a year. Put a reminder in your calendar to renew it.
 
@@ -269,7 +269,7 @@ repository and nothing more.
 
 <br>
 
-Make a second fine-grained token the same way (name it `kairos-supabase-timer`, only `kairos-terminal`, Actions: Read
+Make a second fine-grained token the same way (name it `kairos-supabase-timer`, only `Kairos-Terminal`, Actions: Read
 and write). Then in Supabase: Integrations > Vault > Add new secret, name `github_dispatch_token`, value the token.
 Never put it in a file or a chat. Check it works in the SQL editor:
 
